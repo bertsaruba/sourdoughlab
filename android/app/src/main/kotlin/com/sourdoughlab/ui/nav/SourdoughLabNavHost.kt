@@ -16,8 +16,8 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.sourdoughlab.ui.screens.bakes.BakeDetailScreen
+import com.sourdoughlab.ui.screens.bakes.BakeFormScreen
 import com.sourdoughlab.ui.screens.bakes.BakeListScreen
-import com.sourdoughlab.ui.screens.bakes.NewBakeScreen
 import com.sourdoughlab.ui.screens.calculator.CalculatorScreen
 import com.sourdoughlab.ui.screens.climate.ClimateScreen
 import com.sourdoughlab.ui.screens.vagus.VagusScreen
@@ -64,14 +64,25 @@ fun SourdoughLabNavHost() {
                 )
             }
             composable(Destination.NewBake.route) {
-                NewBakeScreen(onDone = { navController.popBackStack() })
+                BakeFormScreen(bakeId = null, onDone = { navController.popBackStack() })
+            }
+            composable(
+                Destination.EditBake.ROUTE,
+                arguments = listOf(navArgument(Destination.EditBake.ARG) { type = NavType.LongType }),
+            ) { entry ->
+                val id = entry.arguments?.getLong(Destination.EditBake.ARG) ?: 0L
+                BakeFormScreen(bakeId = id, onDone = { navController.popBackStack() })
             }
             composable(
                 Destination.BakeDetail.ROUTE,
                 arguments = listOf(navArgument(Destination.BakeDetail.ARG) { type = NavType.LongType }),
             ) { entry ->
                 val id = entry.arguments?.getLong(Destination.BakeDetail.ARG) ?: 0L
-                BakeDetailScreen(bakeId = id, onBack = { navController.popBackStack() })
+                BakeDetailScreen(
+                    bakeId = id,
+                    onBack = { navController.popBackStack() },
+                    onEdit = { navController.navigate("bakes/$id/edit") },
+                )
             }
             composable(Destination.Vagus.route) { VagusScreen() }
             composable(Destination.Calculator.route) { CalculatorScreen() }

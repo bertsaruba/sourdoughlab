@@ -4,6 +4,7 @@ import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -17,16 +18,21 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -47,6 +53,7 @@ import coil.compose.AsyncImage
 import com.sourdoughlab.data.db.entity.AliquotReadingEntity
 import com.sourdoughlab.data.db.entity.BakeEntity
 import com.sourdoughlab.data.export.MarkdownExporter
+import com.sourdoughlab.data.photo.createCaptureUri
 import com.sourdoughlab.data.photo.persistReadAccess
 import com.sourdoughlab.ui.screens.bakes.components.AliquotDialog
 import com.sourdoughlab.ui.screens.bakes.components.IgPostDialog
@@ -60,16 +67,18 @@ import java.time.format.DateTimeFormatter
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BakeDetailScreen(bakeId: Long, onBack: () -> Unit) {
+fun BakeDetailScreen(bakeId: Long, onBack: () -> Unit, onEdit: () -> Unit) {
     val vm: BakeDetailViewModel = appViewModel { it.bakeDetail(bakeId) }
     val bake by vm.bake.collectAsStateWithLifecycle()
     val readings by vm.readings.collectAsStateWithLifecycle()
     val ig by vm.igState.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
 
-    var showAliquotDialog by remember { mutableStateOf(false) }
+    var aliquotEditing by remember { mutableStateOf<AliquotReadingEntity?>(null) }
+    var showAliquotNew by remember { mutableStateOf(false) }
     var showScoringDialog by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
 
     val crumbPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia()
@@ -77,6 +86,15 @@ fun BakeDetailScreen(bakeId: Long, onBack: () -> Unit) {
         if (uri != null) {
             ctx.persistReadAccess(uri)
             vm.setCrumbPhoto(uri.toString())
+        }
+    }
+
+    var pendingCrumbCapture by remember { mutableStateOf<android.net.Uri?>(null) }
+    val crumbCapture = rememberLauncherForActivityResult(
+        ActivityResultContracts.TakePicture()
+    ) { ok ->
+        if (ok && pendingCrumbCapture != null) {
+            vm.setCrumbPhoto(pendingCrumbCapture.toString())
         }
     }
 
@@ -95,6 +113,11 @@ fun BakeDetailScreen(bakeId: Long, onBack: () -> Unit) {
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         DropdownMenuItem(
+                            text = { Text("Edit bake") },
+                            leadingIcon = { Icon(Icons.Default.Edit, null) },
+                            onClick = { menuOpen = false; onEdit() }
+                        )
+                        DropdownMenuItem(
                             text = { Text("Share as markdown") },
                             leadingIcon = { Icon(Icons.Default.Share, null) },
                             onClick = {
@@ -109,6 +132,12 @@ fun BakeDetailScreen(bakeId: Long, onBack: () -> Unit) {
                                 menuOpen = false
                                 vm.generateIgPost()
                             }
+                        )
+                        HorizontalDivider()
+                        DropdownMenuItem(
+                            text = { Text("Delete bake") },
+                            leadingIcon = { Icon(Icons.Default.Delete, null) },
+                            onClick = { menuOpen = false; confirmDelete = true }
                         )
                     }
                 }
@@ -134,7 +163,8 @@ fun BakeDetailScreen(bakeId: Long, onBack: () -> Unit) {
             AliquotSection(
                 target = b.aliquotTargetPct,
                 readings = readings,
-                onLog = { showAliquotDialog = true },
+                onLog = { showAliquotNew = true },
+                onEditReading = { aliquotEditing = it },
             )
             CrumbSection(
                 photoUri = b.crumbPhotoUri,
@@ -143,15 +173,39 @@ fun BakeDetailScreen(bakeId: Long, onBack: () -> Unit) {
                         PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                     )
                 },
+                onCapture = {
+                    val uri = createCaptureUri(ctx)
+                    pendingCrumbCapture = uri
+                    crumbCapture.launch(uri)
+                },
             )
             ScoreSection(b, onEdit = { showScoringDialog = true })
         }
     }
 
-    if (showAliquotDialog) {
+    if (showAliquotNew || aliquotEditing != null) {
+        val editing = aliquotEditing
         AliquotDialog(
-            onDismiss = { showAliquotDialog = false },
-            onSave = { rise, photo -> vm.addReading(rise, photo) },
+            initial = editing,
+            onDismiss = { showAliquotNew = false; aliquotEditing = null },
+            onSave = { rise, photo -> vm.upsertReading(editing, rise, photo) },
+            onDelete = editing?.let { entity -> { vm.deleteReading(entity.id) } },
+        )
+    }
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Delete bake?") },
+            text = { Text("This removes Bake #${bake?.bakeNumber} and all readings. Niet ongedaan te maken.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDelete = false
+                    vm.deleteBake(onDone = onBack)
+                }) { Text("Delete") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDelete = false }) { Text("Cancel") }
+            },
         )
     }
     if (showScoringDialog) {
@@ -232,6 +286,7 @@ private fun AliquotSection(
     target: Int?,
     readings: List<AliquotReadingEntity>,
     onLog: () -> Unit,
+    onEditReading: (AliquotReadingEntity) -> Unit,
 ) {
     val fmt = DateTimeFormatter.ofPattern("HH:mm").withZone(ZoneId.systemDefault())
     Card {
@@ -259,19 +314,29 @@ private fun AliquotSection(
             } else {
                 readings.forEach { r ->
                     val t = fmt.format(Instant.ofEpochMilli(r.timestampMs))
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onEditReading(r) }
+                            .padding(vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
                         Text(t, style = MaterialTheme.typography.bodyMedium)
                         Text("${r.risePct.toInt()}% rise", style = MaterialTheme.typography.bodyMedium)
                         if (r.photoUri != null) Text("📷", style = MaterialTheme.typography.bodyMedium)
                     }
                 }
+                Text(
+                    "Tap a reading to edit or delete.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
             }
         }
     }
 }
 
 @Composable
-private fun CrumbSection(photoUri: String?, onPick: () -> Unit) {
+private fun CrumbSection(photoUri: String?, onPick: () -> Unit, onCapture: () -> Unit) {
     Card {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Crumb shot", style = MaterialTheme.typography.titleLarge)
@@ -281,20 +346,22 @@ private fun CrumbSection(photoUri: String?, onPick: () -> Unit) {
                     contentDescription = "Crumb photo",
                     modifier = Modifier.fillMaxWidth().height(220.dp),
                 )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AssistChip(
                     onClick = onPick,
-                    label = { Text("Replace photo") },
+                    label = { Text(if (photoUri == null) "Pick photo" else "Replace") },
                     leadingIcon = { Icon(Icons.Default.PhotoCamera, null) },
                 )
-            } else {
                 AssistChip(
-                    onClick = onPick,
-                    label = { Text("Add crumb photo") },
+                    onClick = onCapture,
+                    label = { Text("Take photo") },
                     leadingIcon = { Icon(Icons.Default.PhotoCamera, null) },
-                    colors = AssistChipDefaults.assistChipColors(),
                 )
+            }
+            if (photoUri == null) {
                 Text(
-                    "Pak hem uit Photos — picker werkt zonder permissions.",
+                    "Picker = uit gallerij. Take photo = direct in app camera.",
                     style = MaterialTheme.typography.bodySmall,
                 )
             }

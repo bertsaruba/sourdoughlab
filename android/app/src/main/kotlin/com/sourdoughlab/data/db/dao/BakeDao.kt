@@ -39,6 +39,9 @@ interface BakeDao {
     @Insert
     suspend fun insertReading(reading: AliquotReadingEntity): Long
 
+    @Update
+    suspend fun updateReading(reading: AliquotReadingEntity)
+
     @Query("DELETE FROM aliquot_readings WHERE id = :id")
     suspend fun deleteReading(id: Long)
 }

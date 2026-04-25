@@ -22,4 +22,8 @@ class BakeRepository(private val dao: BakeDao) {
     suspend fun delete(id: Long) = dao.delete(id)
 
     suspend fun addReading(reading: AliquotReadingEntity): Long = dao.insertReading(reading)
+
+    suspend fun updateReading(reading: AliquotReadingEntity) = dao.updateReading(reading)
+
+    suspend fun deleteReading(id: Long) = dao.deleteReading(id)
 }

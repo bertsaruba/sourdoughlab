@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Captures from the in-app camera button. App-private storage so they
+         survive cache cleanups but stay scoped to this app. -->
+    <files-path name="captures" path="captures/" />
+</paths>

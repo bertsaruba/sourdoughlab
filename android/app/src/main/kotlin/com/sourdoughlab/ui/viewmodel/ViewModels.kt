@@ -41,7 +41,7 @@ class Factory(
     private val ig: IgPostGenerator,
 ) {
     fun bakeList() = BakeListViewModel(bakes)
-    fun newBake() = NewBakeViewModel(bakes)
+    fun bakeForm(bakeId: Long?) = BakeFormViewModel(bakes, bakeId)
     fun bakeDetail(id: Long) = BakeDetailViewModel(bakes, ig, id)
     fun vagus() = VagusViewModel(starter)
 }
@@ -51,8 +51,17 @@ class BakeListViewModel(repo: BakeRepository) : ViewModel() {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 }
 
-class NewBakeViewModel(private val repo: BakeRepository) : ViewModel() {
-    suspend fun save(
+class BakeFormViewModel(
+    private val repo: BakeRepository,
+    private val bakeId: Long?,
+) : ViewModel() {
+
+    /** Null for new bake; loaded from DB once for edit. */
+    val initial: StateFlow<BakeEntity?> =
+        if (bakeId == null) MutableStateFlow<BakeEntity?>(null)
+        else repo.bake(bakeId).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    suspend fun upsert(
         flourBreakdown: List<FlourEntry>,
         hydrationPct: Double,
         saltPct: Double,
@@ -70,38 +79,69 @@ class NewBakeViewModel(private val repo: BakeRepository) : ViewModel() {
         dutchOven: Boolean?,
         notes: String?,
     ): Long {
-        val number = repo.nextBakeNumber()
         val flourTotalG = flourBreakdown.sumOf { it.grams }
         val flourMix = flourBreakdown.joinToString(" / ") { "${it.grams}g ${it.type}" }
         val starterAmountG = (flourTotalG * inoculationPct / 100.0).roundToInt()
         val waterG = (flourTotalG * hydrationPct / 100.0).roundToInt()
         val saltG = (flourTotalG * saltPct / 100.0).roundToInt()
-        return repo.insert(
-            BakeEntity(
-                bakeNumber = number,
-                dateEpochDay = LocalDate.now().toEpochDay(),
-                ambientTempC = ambientTempC,
-                notes = notes,
-                flourMix = flourMix,
-                flourBreakdown = flourBreakdown,
-                flourTotalG = flourTotalG,
-                waterG = waterG,
-                saltG = saltG,
-                hydrationPct = hydrationPct,
-                starterType = starterType,
-                starterHydrationPct = starterHydrationPct,
-                inoculationPct = inoculationPct,
-                starterAmountG = starterAmountG,
-                autolyseMinutes = fermentolyseMinutes,
-                bulkMinutes = bulkMinutes,
-                shapeMethod = shapeMethod,
-                finalProofMinutes = finalProofMinutes,
-                ovenTempC = ovenTempC,
-                bakeMinutes = bakeMinutes,
-                dutchOven = dutchOven,
-                aliquotTargetPct = aliquotTargetPct,
+
+        val existing = initial.value
+        return if (existing == null) {
+            val number = repo.nextBakeNumber()
+            repo.insert(
+                BakeEntity(
+                    bakeNumber = number,
+                    dateEpochDay = LocalDate.now().toEpochDay(),
+                    ambientTempC = ambientTempC,
+                    notes = notes,
+                    flourMix = flourMix,
+                    flourBreakdown = flourBreakdown,
+                    flourTotalG = flourTotalG,
+                    waterG = waterG,
+                    saltG = saltG,
+                    hydrationPct = hydrationPct,
+                    starterType = starterType,
+                    starterHydrationPct = starterHydrationPct,
+                    inoculationPct = inoculationPct,
+                    starterAmountG = starterAmountG,
+                    autolyseMinutes = fermentolyseMinutes,
+                    bulkMinutes = bulkMinutes,
+                    shapeMethod = shapeMethod,
+                    finalProofMinutes = finalProofMinutes,
+                    ovenTempC = ovenTempC,
+                    bakeMinutes = bakeMinutes,
+                    dutchOven = dutchOven,
+                    aliquotTargetPct = aliquotTargetPct,
+                )
             )
-        )
+        } else {
+            // Preserve scoring fields, photo URI, timestamps — only update what the form owns.
+            repo.update(
+                existing.copy(
+                    ambientTempC = ambientTempC,
+                    notes = notes,
+                    flourMix = flourMix,
+                    flourBreakdown = flourBreakdown,
+                    flourTotalG = flourTotalG,
+                    waterG = waterG,
+                    saltG = saltG,
+                    hydrationPct = hydrationPct,
+                    starterType = starterType,
+                    starterHydrationPct = starterHydrationPct,
+                    inoculationPct = inoculationPct,
+                    starterAmountG = starterAmountG,
+                    autolyseMinutes = fermentolyseMinutes,
+                    bulkMinutes = bulkMinutes,
+                    shapeMethod = shapeMethod,
+                    finalProofMinutes = finalProofMinutes,
+                    ovenTempC = ovenTempC,
+                    bakeMinutes = bakeMinutes,
+                    dutchOven = dutchOven,
+                    aliquotTargetPct = aliquotTargetPct,
+                )
+            )
+            existing.id
+        }
     }
 }
 
@@ -137,6 +177,36 @@ class BakeDetailViewModel(
                     photoUri = photoUri,
                 )
             )
+        }
+    }
+
+    fun upsertReading(existing: AliquotReadingEntity?, risePct: Double, photoUri: String?) {
+        viewModelScope.launch {
+            if (existing == null) {
+                repo.addReading(
+                    AliquotReadingEntity(
+                        bakeId = id,
+                        timestampMs = System.currentTimeMillis(),
+                        risePct = risePct,
+                        photoUri = photoUri,
+                    )
+                )
+            } else {
+                repo.updateReading(
+                    existing.copy(risePct = risePct, photoUri = photoUri ?: existing.photoUri)
+                )
+            }
+        }
+    }
+
+    fun deleteReading(id: Long) {
+        viewModelScope.launch { repo.deleteReading(id) }
+    }
+
+    fun deleteBake(onDone: () -> Unit) {
+        viewModelScope.launch {
+            repo.delete(id)
+            onDone()
         }
     }
 

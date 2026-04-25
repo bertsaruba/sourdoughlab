@@ -16,6 +16,12 @@ sealed class Destination(val route: String) {
             const val ARG = "id"
         }
     }
+    data class EditBake(val id: Long) : Destination("bakes/$id/edit") {
+        companion object {
+            const val ROUTE = "bakes/{id}/edit"
+            const val ARG = "id"
+        }
+    }
     data object Vagus : Destination("vagus")
     data object Calculator : Destination("calculator")
     data object Climate : Destination("climate")
