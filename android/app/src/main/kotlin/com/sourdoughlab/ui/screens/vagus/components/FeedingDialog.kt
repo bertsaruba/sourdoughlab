@@ -8,6 +8,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
@@ -20,32 +21,49 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.sourdoughlab.data.db.entity.StarterFeedingEntity
 
 /**
- * Log a Vagus feeding. Defaults reflect Bert's tropical setup:
- * stiff (50% hydration), 1:5:5 ratio, bread flour. Override per feed.
+ * Add or edit a Vagus feeding.
+ *
+ * - When [initial] is null → new feeding (timestamp = now, fields default to
+ *   the tropical-stiff baseline).
+ * - When [initial] is non-null → edit mode. Fields pre-populate, dialog title
+ *   shows "Edit feeding", and a Delete button appears.
+ *
+ * The peak-time and activity score are typically filled in *later* after the
+ * starter has actually peaked, so editing has to be cheap.
  */
 @Composable
 fun FeedingDialog(
+    initial: StarterFeedingEntity? = null,
     onDismiss: () -> Unit,
     onSave: (
         ratio: String, flourType: String, starterHydrationPct: Int,
         ambientTempC: Double?, waterTempC: Double?,
         activityScore: Int?, hoursToPeak: Double?, notes: String?,
     ) -> Unit,
+    onDelete: (() -> Unit)? = null,
 ) {
-    var ratio by remember { mutableStateOf("1:5:5") }
-    var flour by remember { mutableStateOf("bread flour") }
-    var starterHydration by remember { mutableStateOf("50") }
-    var ambient by remember { mutableStateOf("28") }
-    var waterTemp by remember { mutableStateOf("28") }
-    var activity by remember { mutableStateOf(7f) }
-    var hoursToPeak by remember { mutableStateOf("") }
-    var notes by remember { mutableStateOf("") }
+    val isEditing = initial != null
+
+    var ratio by remember { mutableStateOf(initial?.ratio ?: "1:5:5") }
+    var flour by remember { mutableStateOf(initial?.flourType ?: "bread flour") }
+    var starterHydration by remember {
+        mutableStateOf((initial?.starterHydrationPct ?: 50).toString())
+    }
+    var ambient by remember { mutableStateOf(initial?.ambientTempC?.toString() ?: "28") }
+    var waterTemp by remember { mutableStateOf(initial?.waterTempC?.toString() ?: "28") }
+    var activity by remember { mutableStateOf((initial?.activityScore ?: 7).toFloat()) }
+    var activityKnown by remember { mutableStateOf(initial?.activityScore != null) }
+    var hoursToPeak by remember {
+        mutableStateOf(initial?.hoursToPeak?.let { if (it == it.toLong().toDouble()) it.toLong().toString() else it.toString() } ?: "")
+    }
+    var notes by remember { mutableStateOf(initial?.notes.orEmpty()) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Vagus feeding") },
+        title = { Text(if (isEditing) "Edit feeding" else "Vagus feeding") },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -66,32 +84,55 @@ fun FeedingDialog(
                 num("Starter hydration (%)", starterHydration) { starterHydration = it }
                 num("Ambient temp (°C)", ambient) { ambient = it }
                 num("Water temp (°C)", waterTemp) { waterTemp = it }
-                num("Hours to peak (optional)", hoursToPeak) { hoursToPeak = it }
-                Text("Activity: ${activity.toInt()}/10")
-                Slider(value = activity, onValueChange = { activity = it }, valueRange = 1f..10f, steps = 8)
+                num("Hours to peak (fill in later)", hoursToPeak) { hoursToPeak = it }
+
+                Text(
+                    if (activityKnown) "Activity: ${activity.toInt()}/10" else "Activity: not yet observed",
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                Slider(
+                    value = activity,
+                    onValueChange = { activity = it; activityKnown = true },
+                    valueRange = 1f..10f, steps = 8,
+                )
+
                 OutlinedTextField(
                     value = notes, onValueChange = { notes = it },
                     label = { Text("Notes (smell, dome, bubbles)") },
                     modifier = Modifier.fillMaxWidth(),
                 )
-                AssistChip(
-                    onClick = { ratio = "1:5:5"; flour = "bread flour"; starterHydration = "50"; ambient = "28"; waterTemp = "28" },
-                    label = { Text("Reset to stiff Vagus defaults") },
-                )
+
+                if (!isEditing) {
+                    AssistChip(
+                        onClick = {
+                            ratio = "1:5:5"; flour = "bread flour"; starterHydration = "50"
+                            ambient = "28"; waterTemp = "28"
+                        },
+                        label = { Text("Reset to stiff Vagus defaults") },
+                    )
+                }
             }
         },
         confirmButton = {
             TextButton(onClick = {
                 onSave(
-                    ratio, flour, starterHydration.toIntOrNull() ?: 50,
+                    ratio, flour,
+                    starterHydration.toIntOrNull() ?: 50,
                     ambient.toDoubleOrNull(), waterTemp.toDoubleOrNull(),
-                    activity.toInt(), hoursToPeak.toDoubleOrNull(),
+                    if (activityKnown) activity.toInt() else null,
+                    hoursToPeak.toDoubleOrNull(),
                     notes.takeIf { it.isNotBlank() },
                 )
                 onDismiss()
             }) { Text("Save") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = {
+            if (isEditing && onDelete != null) {
+                TextButton(onClick = { onDelete(); onDismiss() }) { Text("Delete") }
+            } else {
+                TextButton(onClick = onDismiss) { Text("Cancel") }
+            }
+        },
     )
 }
 

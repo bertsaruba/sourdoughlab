@@ -185,7 +185,12 @@ class VagusViewModel(private val repo: StarterRepository) : ViewModel() {
     val feedings = repo.feedings()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    fun addFeeding(
+    /**
+     * Insert when [existing] is null, otherwise update in-place keeping the
+     * original timestamp. Lets users come back later to fill in peak/activity.
+     */
+    fun upsertFeeding(
+        existing: StarterFeedingEntity?,
         ratio: String,
         flourType: String,
         starterHydrationPct: Int,
@@ -196,19 +201,38 @@ class VagusViewModel(private val repo: StarterRepository) : ViewModel() {
         notes: String?,
     ) {
         viewModelScope.launch {
-            repo.insert(
-                StarterFeedingEntity(
-                    timestampMs = System.currentTimeMillis(),
-                    ratio = ratio,
-                    flourType = flourType,
-                    starterHydrationPct = starterHydrationPct,
-                    ambientTempC = ambientTempC,
-                    waterTempC = waterTempC,
-                    activityScore = activityScore,
-                    hoursToPeak = hoursToPeak,
-                    notes = notes,
+            if (existing == null) {
+                repo.insert(
+                    StarterFeedingEntity(
+                        timestampMs = System.currentTimeMillis(),
+                        ratio = ratio,
+                        flourType = flourType,
+                        starterHydrationPct = starterHydrationPct,
+                        ambientTempC = ambientTempC,
+                        waterTempC = waterTempC,
+                        activityScore = activityScore,
+                        hoursToPeak = hoursToPeak,
+                        notes = notes,
+                    )
                 )
-            )
+            } else {
+                repo.update(
+                    existing.copy(
+                        ratio = ratio,
+                        flourType = flourType,
+                        starterHydrationPct = starterHydrationPct,
+                        ambientTempC = ambientTempC,
+                        waterTempC = waterTempC,
+                        activityScore = activityScore,
+                        hoursToPeak = hoursToPeak,
+                        notes = notes,
+                    )
+                )
+            }
         }
+    }
+
+    fun deleteFeeding(id: Long) {
+        viewModelScope.launch { repo.delete(id) }
     }
 }

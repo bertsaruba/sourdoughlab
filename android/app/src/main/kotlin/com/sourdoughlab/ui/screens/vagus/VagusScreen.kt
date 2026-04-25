@@ -1,5 +1,6 @@
 package com.sourdoughlab.ui.screens.vagus
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -26,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.sourdoughlab.data.db.entity.StarterFeedingEntity
 import com.sourdoughlab.ui.screens.vagus.components.FeedingDialog
 import com.sourdoughlab.ui.viewmodel.VagusViewModel
 import com.sourdoughlab.ui.viewmodel.appViewModel
@@ -38,14 +40,16 @@ import java.time.format.DateTimeFormatter
 fun VagusScreen() {
     val vm: VagusViewModel = appViewModel { it.vagus() }
     val feedings by vm.feedings.collectAsStateWithLifecycle()
-    var showDialog by remember { mutableStateOf(false) }
+
+    var editing by remember { mutableStateOf<StarterFeedingEntity?>(null) }
+    var showNew by remember { mutableStateOf(false) }
     val fmt = DateTimeFormatter.ofPattern("E HH:mm").withZone(ZoneId.systemDefault())
 
     Scaffold(
         topBar = { TopAppBar(title = { Text("Vagus") }) },
         floatingActionButton = {
             ExtendedFloatingActionButton(
-                onClick = { showDialog = true },
+                onClick = { showNew = true },
                 icon = { Icon(Icons.Default.Add, null) },
                 text = { Text("Feed") },
             )
@@ -60,9 +64,7 @@ fun VagusScreen() {
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text("Geen feedings gelogd.", style = MaterialTheme.typography.headlineMedium)
-                Text(
-                    "Log Vagus feedings hier. Stiff (~50% hydratie) is de aanbevolen default voor 28°C.",
-                )
+                Text("Tap “Feed” om je eerste Vagus voeding vast te leggen.")
             }
         } else {
             LazyColumn(
@@ -71,16 +73,27 @@ fun VagusScreen() {
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(feedings, key = { it.id }) { f ->
-                    Card(modifier = Modifier.fillMaxWidth()) {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { editing = f }
+                    ) {
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
                                 "${fmt.format(Instant.ofEpochMilli(f.timestampMs))} · ${f.ratio} · ${f.flourType}",
                                 style = MaterialTheme.typography.titleMedium,
                             )
-                            Text("Hydration: ${f.starterHydrationPct}% · Activity: ${f.activityScore ?: "—"}/10")
-                            f.ambientTempC?.let { Text("Ambient: ${it}°C", style = MaterialTheme.typography.bodySmall) }
+                            Text("Hydration: ${f.starterHydrationPct}% · Activity: ${f.activityScore?.toString()?.plus("/10") ?: "—"}")
                             f.hoursToPeak?.let { Text("Peak: ${it}h", style = MaterialTheme.typography.bodySmall) }
+                            f.ambientTempC?.let { Text("Ambient: ${it}°C", style = MaterialTheme.typography.bodySmall) }
                             f.notes?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                            if (f.activityScore == null || f.hoursToPeak == null) {
+                                Text(
+                                    "Tap to fill in peak / activity",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
                         }
                     }
                 }
@@ -88,12 +101,15 @@ fun VagusScreen() {
         }
     }
 
-    if (showDialog) {
+    if (showNew || editing != null) {
+        val current = editing
         FeedingDialog(
-            onDismiss = { showDialog = false },
+            initial = current,
+            onDismiss = { showNew = false; editing = null },
             onSave = { ratio, flour, hyd, amb, water, act, peak, notes ->
-                vm.addFeeding(ratio, flour, hyd, amb, water, act, peak, notes)
-            }
+                vm.upsertFeeding(current, ratio, flour, hyd, amb, water, act, peak, notes)
+            },
+            onDelete = current?.let { entity -> { vm.deleteFeeding(entity.id) } },
         )
     }
 }
