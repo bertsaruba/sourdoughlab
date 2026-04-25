@@ -1,0 +1,25 @@
+# OS / IDE
+.DS_Store
+Thumbs.db
+.idea/
+*.iml
+.vscode/
+
+# Android (project-level rules live in android/.gitignore)
+android/local.properties
+android/.gradle/
+android/build/
+android/app/build/
+android/captures/
+android/.cxx/
+*.apk
+*.aab
+*.keystore
+*.jks
+
+# Secrets
+*.env
+.env.*
+
+# Claude Code per-user state
+.claude/settings.local.json

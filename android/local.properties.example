@@ -1,0 +1,8 @@
+## Copy this file to local.properties and fill in real values.
+## local.properties is gitignored.
+
+# Path to Android SDK (Android Studio will fill this in automatically)
+# sdk.dir=C:\\Users\\<you>\\AppData\\Local\\Android\\Sdk
+
+# Anthropic API key for Claude Coach + IG generator features
+ANTHROPIC_API_KEY=sk-ant-...
