@@ -55,10 +55,13 @@ import com.sourdoughlab.data.db.entity.BakeEntity
 import com.sourdoughlab.data.export.MarkdownExporter
 import com.sourdoughlab.data.photo.createCaptureUri
 import com.sourdoughlab.data.photo.persistReadAccess
+import com.sourdoughlab.ui.screens.bakes.components.AliquotChart
 import com.sourdoughlab.ui.screens.bakes.components.AliquotDialog
+import com.sourdoughlab.ui.screens.bakes.components.CoachDialog
 import com.sourdoughlab.ui.screens.bakes.components.IgPostDialog
 import com.sourdoughlab.ui.screens.bakes.components.ScoringDialog
 import com.sourdoughlab.ui.viewmodel.BakeDetailViewModel
+import com.sourdoughlab.ui.viewmodel.CoachState
 import com.sourdoughlab.ui.viewmodel.IgState
 import com.sourdoughlab.ui.viewmodel.appViewModel
 import java.time.Instant
@@ -72,11 +75,13 @@ fun BakeDetailScreen(bakeId: Long, onBack: () -> Unit, onEdit: () -> Unit) {
     val bake by vm.bake.collectAsStateWithLifecycle()
     val readings by vm.readings.collectAsStateWithLifecycle()
     val ig by vm.igState.collectAsStateWithLifecycle()
+    val coach by vm.coachState.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
 
     var aliquotEditing by remember { mutableStateOf<AliquotReadingEntity?>(null) }
     var showAliquotNew by remember { mutableStateOf(false) }
     var showScoringDialog by remember { mutableStateOf(false) }
+    var showCoachDialog by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
 
@@ -123,6 +128,15 @@ fun BakeDetailScreen(bakeId: Long, onBack: () -> Unit, onEdit: () -> Unit) {
                             onClick = {
                                 menuOpen = false
                                 bake?.let { shareMarkdown(ctx, it, readings) }
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Ask Claude") },
+                            leadingIcon = { Icon(Icons.Default.AutoAwesome, null) },
+                            onClick = {
+                                menuOpen = false
+                                vm.resetCoachState()
+                                showCoachDialog = true
                             }
                         )
                         DropdownMenuItem(
@@ -190,6 +204,7 @@ fun BakeDetailScreen(bakeId: Long, onBack: () -> Unit, onEdit: () -> Unit) {
             onDismiss = { showAliquotNew = false; aliquotEditing = null },
             onSave = { rise, photo -> vm.upsertReading(editing, rise, photo) },
             onDelete = editing?.let { entity -> { vm.deleteReading(entity.id) } },
+            onEstimate = { bytes, mediaType -> vm.estimateAliquot(bytes, mediaType) },
         )
     }
     if (confirmDelete) {
@@ -226,6 +241,18 @@ fun BakeDetailScreen(bakeId: Long, onBack: () -> Unit, onEdit: () -> Unit) {
             state = ig,
             onDismiss = vm::resetIgState,
             onRetry = vm::generateIgPost,
+        )
+    }
+    if (showCoachDialog) {
+        CoachDialog(
+            state = coach,
+            onAsk = { question, bytes, mediaType ->
+                vm.askCoach(question, bytes, mediaType)
+            },
+            onDismiss = {
+                showCoachDialog = false
+                vm.resetCoachState()
+            },
         )
     }
 }
@@ -312,6 +339,7 @@ private fun AliquotSection(
                     style = MaterialTheme.typography.bodyMedium,
                 )
             } else {
+                AliquotChart(readings = readings, targetPct = target)
                 readings.forEach { r ->
                     val t = fmt.format(Instant.ofEpochMilli(r.timestampMs))
                     Row(

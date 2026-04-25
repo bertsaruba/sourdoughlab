@@ -17,3 +17,13 @@ fun Context.persistReadAccess(uri: Uri) {
         )
     }
 }
+
+/** Read all bytes for a URI we have read access to. Returns null on failure. */
+fun Context.readUriBytes(uri: Uri): ByteArray? = runCatching {
+    contentResolver.openInputStream(uri)?.use { it.readBytes() }
+}.getOrNull()
+
+/** Best-guess media type for an image URI. Falls back to image/jpeg. */
+fun Context.imageMediaType(uri: Uri): String =
+    contentResolver.getType(uri).takeIf { it?.startsWith("image/") == true }
+        ?: "image/jpeg"

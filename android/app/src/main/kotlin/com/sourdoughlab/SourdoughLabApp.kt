@@ -1,6 +1,8 @@
 package com.sourdoughlab
 
 import android.app.Application
+import com.sourdoughlab.ai.AiCoach
+import com.sourdoughlab.ai.AliquotVision
 import com.sourdoughlab.ai.ClaudeClient
 import com.sourdoughlab.ai.IgPostGenerator
 import com.sourdoughlab.data.db.SourdoughDatabase
@@ -20,4 +22,6 @@ class SourdoughLabApp : Application() {
 
     private val claudeClient by lazy { ClaudeClient() }
     val igPostGenerator: IgPostGenerator by lazy { IgPostGenerator(claudeClient) }
+    val aiCoach: AiCoach by lazy { AiCoach(claudeClient) }
+    val aliquotVision: AliquotVision by lazy { AliquotVision(claudeClient) }
 }

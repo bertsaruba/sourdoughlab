@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -21,25 +22,27 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.sourdoughlab.ai.AliquotVision
 import com.sourdoughlab.data.db.entity.AliquotReadingEntity
 import com.sourdoughlab.data.photo.createCaptureUri
+import com.sourdoughlab.data.photo.imageMediaType
 import com.sourdoughlab.data.photo.persistReadAccess
+import com.sourdoughlab.data.photo.readUriBytes
+import kotlinx.coroutines.launch
 
 /**
  * Add or edit an aliquot reading.
  *
- * - [initial] null  → new reading (timestamp set on save inside the VM).
- * - [initial] non-null → edit mode. Pre-populates rise % and photo, shows a
- *   delete button.
- *
- * Photo can come from the gallery picker OR the in-app camera (via
- * [createCaptureUri] + FileProvider).
+ * Photo can come from gallery picker OR in-app camera. When [onEstimate] is
+ * provided AND a photo is set, an "Estimate from photo" chip appears that
+ * sends the photo to Claude Vision and auto-fills the rise % on success.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -48,23 +51,27 @@ fun AliquotDialog(
     onDismiss: () -> Unit,
     onSave: (risePct: Double, photoUri: String?) -> Unit,
     onDelete: (() -> Unit)? = null,
+    onEstimate: (suspend (ByteArray, String) -> Result<AliquotVision.Estimate>)? = null,
 ) {
     val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
     val isEditing = initial != null
 
     var rise by remember(initial?.id) {
         mutableStateOf(initial?.risePct?.let { it.toCleanString() } ?: "")
     }
-    var photoUri by remember(initial?.id) { mutableStateOf(initial?.photoUri) }
-
+    var photoUriString by remember(initial?.id) { mutableStateOf(initial?.photoUri) }
     var pendingCaptureUri by remember { mutableStateOf<Uri?>(null) }
+
+    var estimating by remember { mutableStateOf(false) }
+    var visionMessage by remember { mutableStateOf<String?>(null) }
 
     val picker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
             ctx.persistReadAccess(uri)
-            photoUri = uri.toString()
+            photoUriString = uri.toString()
         }
     }
 
@@ -72,7 +79,7 @@ fun AliquotDialog(
         ActivityResultContracts.TakePicture()
     ) { ok ->
         if (ok && pendingCaptureUri != null) {
-            photoUri = pendingCaptureUri.toString()
+            photoUriString = pendingCaptureUri.toString()
         }
     }
 
@@ -107,12 +114,55 @@ fun AliquotDialog(
                         label = { Text("Take photo") },
                     )
                 }
-                photoUri?.let {
+                photoUriString?.let { uriStr ->
                     AsyncImage(
-                        model = it,
+                        model = uriStr,
                         contentDescription = "Aliquot photo",
                         modifier = Modifier.size(140.dp),
                     )
+                    if (onEstimate != null) {
+                        Row(
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            AssistChip(
+                                enabled = !estimating,
+                                onClick = {
+                                    visionMessage = null
+                                    val uri = Uri.parse(uriStr)
+                                    val bytes = ctx.readUriBytes(uri)
+                                    if (bytes == null) {
+                                        visionMessage = "Couldn't read photo bytes."
+                                        return@AssistChip
+                                    }
+                                    val mediaType = ctx.imageMediaType(uri)
+                                    estimating = true
+                                    scope.launch {
+                                        onEstimate(bytes, mediaType).fold(
+                                            onSuccess = { est ->
+                                                rise = est.risePct.toInt().toString()
+                                                visionMessage = "Claude: ${est.risePct.toInt()}% (${est.confidence}). ${est.notes}"
+                                            },
+                                            onFailure = {
+                                                visionMessage = "Vision error: ${it.message}"
+                                            },
+                                        )
+                                        estimating = false
+                                    }
+                                },
+                                label = { Text("Estimate from photo") },
+                            )
+                            if (estimating) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                )
+                            }
+                        }
+                    }
+                }
+                visionMessage?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall)
                 }
                 if (!isEditing) {
                     Text(
@@ -126,7 +176,7 @@ fun AliquotDialog(
             TextButton(
                 enabled = rise.toDoubleOrNull() != null,
                 onClick = {
-                    onSave(rise.toDouble(), photoUri)
+                    onSave(rise.toDouble(), photoUriString)
                     onDismiss()
                 }
             ) { Text("Save") }

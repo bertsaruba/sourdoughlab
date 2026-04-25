@@ -8,6 +8,8 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.compose.runtime.Composable
 import com.sourdoughlab.SourdoughLabApp
+import com.sourdoughlab.ai.AiCoach
+import com.sourdoughlab.ai.AliquotVision
 import com.sourdoughlab.ai.IgPostGenerator
 import com.sourdoughlab.data.db.entity.AliquotReadingEntity
 import com.sourdoughlab.data.db.entity.BakeEntity
@@ -31,7 +33,10 @@ inline fun <reified VM : ViewModel> appViewModel(crossinline build: (Factory) ->
     viewModel(factory = viewModelFactory {
         initializer {
             val app = this[APPLICATION_KEY] as SourdoughLabApp
-            build(Factory(app.bakeRepository, app.starterRepository, app.igPostGenerator))
+            build(Factory(
+                app.bakeRepository, app.starterRepository,
+                app.igPostGenerator, app.aiCoach, app.aliquotVision,
+            ))
         }
     })
 
@@ -39,10 +44,12 @@ class Factory(
     private val bakes: BakeRepository,
     private val starter: StarterRepository,
     private val ig: IgPostGenerator,
+    private val coach: AiCoach,
+    private val vision: AliquotVision,
 ) {
     fun bakeList() = BakeListViewModel(bakes)
     fun bakeForm(bakeId: Long?) = BakeFormViewModel(bakes, bakeId)
-    fun bakeDetail(id: Long) = BakeDetailViewModel(bakes, ig, id)
+    fun bakeDetail(id: Long) = BakeDetailViewModel(bakes, ig, coach, vision, id)
     fun vagus() = VagusViewModel(starter)
 }
 
@@ -153,9 +160,18 @@ sealed interface IgState {
     data class Error(val message: String) : IgState
 }
 
+sealed interface CoachState {
+    data object Idle : CoachState
+    data object Loading : CoachState
+    data class Ready(val reply: String) : CoachState
+    data class Error(val message: String) : CoachState
+}
+
 class BakeDetailViewModel(
     private val repo: BakeRepository,
     private val ig: IgPostGenerator,
+    private val coach: AiCoach,
+    private val vision: AliquotVision,
     val id: Long,
 ) : ViewModel() {
 
@@ -249,6 +265,26 @@ class BakeDetailViewModel(
     }
 
     fun resetIgState() { _ig.value = IgState.Idle }
+
+    private val _coach = MutableStateFlow<CoachState>(CoachState.Idle)
+    val coachState: StateFlow<CoachState> = _coach.asStateFlow()
+
+    fun askCoach(question: String, imageBytes: ByteArray?, imageMediaType: String?) {
+        val current = bake.value ?: return
+        _coach.value = CoachState.Loading
+        viewModelScope.launch {
+            coach.ask(current, readings.value, question, imageBytes, imageMediaType).fold(
+                onSuccess = { _coach.value = CoachState.Ready(it) },
+                onFailure = { _coach.value = CoachState.Error(it.message ?: "Unknown error") },
+            )
+        }
+    }
+
+    fun resetCoachState() { _coach.value = CoachState.Idle }
+
+    /** One-shot vision call. Caller awaits the Result, no flow indirection. */
+    suspend fun estimateAliquot(imageBytes: ByteArray, imageMediaType: String): Result<AliquotVision.Estimate> =
+        vision.estimate(imageBytes, imageMediaType)
 }
 
 class VagusViewModel(private val repo: StarterRepository) : ViewModel() {
