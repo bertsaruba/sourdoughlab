@@ -46,6 +46,13 @@ class IgPostGenerator(private val claude: ClaudeClient = ClaudeClient()) {
             appendLine("Flour mix: ${bake.flourMix} (${bake.flourTotalG}g total)")
             appendLine("Hydration: ${bake.hydrationPct.toInt()}%")
             appendLine("Starter: ${bake.starterType} @ ${bake.starterHydrationPct}% hydration, ${bake.inoculationPct}% inoculatie (${bake.starterAmountG}g)")
+            bake.autolyseMinutes?.let { appendLine("Fermentolyse: ${it} min") }
+            bake.bulkMinutes?.let { appendLine("Bulk fermentation: ${it / 60.0} h") }
+            bake.shapeMethod?.let { appendLine("Shape: $it") }
+            bake.finalProofMinutes?.let { appendLine("Final proof: ${it} min") }
+            bake.ovenTempC?.let { appendLine("Oven: ${it}°C") }
+            bake.bakeMinutes?.let { appendLine("Bake time: ${it} min") }
+            if (bake.dutchOven == true) appendLine("Dutch oven: yes")
             bake.aliquotTargetPct?.let { appendLine("Aliquot target: $it%") }
             bake.ambientTempC?.let { appendLine("Ambient temp: ${it}°C") }
             appendLine("Aliquot readings: $readingsText")

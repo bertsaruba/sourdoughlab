@@ -31,14 +31,19 @@ data class BakeEntity(
     val starterHydrationPct: Int,
     val inoculationPct: Double,
     val starterAmountG: Int,
-    val autolyseMinutes: Int? = null,
+    val autolyseMinutes: Int? = null,           // labelled "fermentolyse" in UI for tropics
     val mixStartMs: Long? = null,
     val bulkStartMs: Long? = null,
     val bulkEndMs: Long? = null,
+    val bulkMinutes: Int? = null,               // duration alternative for retroactive entries
     val shapeMs: Long? = null,
+    val shapeMethod: String? = null,            // boule, batard, pan loaf, fougasse, freeform
     val finalProofMinutes: Int? = null,
     val bakeStartMs: Long? = null,
     val bakeEndMs: Long? = null,
+    val bakeMinutes: Int? = null,               // duration alternative
+    val ovenTempC: Int? = null,
+    val dutchOven: Boolean? = null,
     val sliceMs: Long? = null,
     val aliquotTargetPct: Int? = null,
 

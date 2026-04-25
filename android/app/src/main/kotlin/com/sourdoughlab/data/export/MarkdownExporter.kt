@@ -15,6 +15,12 @@ object MarkdownExporter {
 
     private val timeFmt = DateTimeFormatter.ofPattern("HH:mm").withZone(ZoneId.systemDefault())
 
+    private fun humanMinutes(min: Int): String =
+        if (min >= 60) {
+            val h = min / 60; val m = min % 60
+            if (m == 0) "${h}h" else "${h}h ${m}min"
+        } else "$min min"
+
     fun render(bake: BakeEntity, readings: List<AliquotReadingEntity>): String = buildString {
         val date = LocalDate.ofEpochDay(bake.dateEpochDay)
         appendLine("# Bake #${bake.bakeNumber} — $date")
@@ -33,10 +39,21 @@ object MarkdownExporter {
         appendLine("## Process")
         appendLine("- Starter: ${bake.starterType} @ ${bake.starterHydrationPct}% hydration")
         appendLine("- Inoculation: ${bake.inoculationPct}% (${bake.starterAmountG} g)")
-        bake.autolyseMinutes?.let { appendLine("- Autolyse: ${it} min") }
+        bake.autolyseMinutes?.let { appendLine("- Fermentolyse: ${humanMinutes(it)}") }
+        bake.bulkMinutes?.let { appendLine("- Bulk: ${humanMinutes(it)}") }
         bake.aliquotTargetPct?.let { appendLine("- Aliquot target: $it% rise") }
-        bake.finalProofMinutes?.let { appendLine("- Final proof: $it min") }
+        bake.shapeMethod?.let { appendLine("- Shape: $it") }
+        bake.finalProofMinutes?.let { appendLine("- Final proof: ${humanMinutes(it)}") }
         appendLine()
+
+        val anyProtocol = bake.ovenTempC != null || bake.bakeMinutes != null || bake.dutchOven == true
+        if (anyProtocol) {
+            appendLine("## Bake protocol")
+            bake.ovenTempC?.let { appendLine("- Oven: ${it}°C") }
+            bake.bakeMinutes?.let { appendLine("- Bake time: ${humanMinutes(it)}") }
+            if (bake.dutchOven == true) appendLine("- Dutch oven: yes")
+            appendLine()
+        }
 
         if (readings.isNotEmpty()) {
             appendLine("## Aliquot timeline")

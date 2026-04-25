@@ -61,6 +61,13 @@ class NewBakeViewModel(private val repo: BakeRepository) : ViewModel() {
         inoculationPct: Double,
         aliquotTargetPct: Int?,
         ambientTempC: Double?,
+        fermentolyseMinutes: Int?,
+        bulkMinutes: Int?,
+        shapeMethod: String?,
+        finalProofMinutes: Int?,
+        ovenTempC: Int?,
+        bakeMinutes: Int?,
+        dutchOven: Boolean?,
         notes: String?,
     ): Long {
         val number = repo.nextBakeNumber()
@@ -82,6 +89,13 @@ class NewBakeViewModel(private val repo: BakeRepository) : ViewModel() {
                 starterHydrationPct = starterHydrationPct,
                 inoculationPct = inoculationPct,
                 starterAmountG = starterAmountG,
+                autolyseMinutes = fermentolyseMinutes,
+                bulkMinutes = bulkMinutes,
+                shapeMethod = shapeMethod,
+                finalProofMinutes = finalProofMinutes,
+                ovenTempC = ovenTempC,
+                bakeMinutes = bakeMinutes,
+                dutchOven = dutchOven,
                 aliquotTargetPct = aliquotTargetPct,
             )
         )

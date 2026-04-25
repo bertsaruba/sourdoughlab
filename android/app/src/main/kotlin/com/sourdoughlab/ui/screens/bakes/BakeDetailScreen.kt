@@ -196,9 +196,28 @@ private fun ProcessSection(b: BakeEntity) {
             Text("${b.starterType} starter @ ${b.starterHydrationPct}% hydration")
             Text("Inoculation: ${b.inoculationPct}% (${b.starterAmountG}g)")
             b.ambientTempC?.let { Text("Ambient: ${it}°C") }
+            b.autolyseMinutes?.let { Text("Fermentolyse: ${formatMinutes(it)}") }
+            b.bulkMinutes?.let { Text("Bulk: ${formatMinutes(it)}") }
+            b.shapeMethod?.let { Text("Shape: $it") }
+            b.finalProofMinutes?.let { Text("Final proof: ${formatMinutes(it)}") }
+        }
+    }
+    val anyBakeProtocol = listOfNotNull(b.ovenTempC, b.bakeMinutes).isNotEmpty() || b.dutchOven == true
+    if (anyBakeProtocol) {
+        Card {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Bake protocol", style = MaterialTheme.typography.titleLarge)
+                b.ovenTempC?.let { Text("Oven: ${it}°C") }
+                b.bakeMinutes?.let { Text("Bake time: ${formatMinutes(it)}") }
+                if (b.dutchOven == true) Text("Dutch oven: yes")
+            }
         }
     }
 }
+
+private fun formatMinutes(min: Int): String =
+    if (min >= 60) "${min / 60}h ${min % 60}min".replace(" 0min", "")
+    else "${min} min"
 
 @Composable
 private fun AliquotSection(
