@@ -181,7 +181,15 @@ private fun RecipeSection(b: BakeEntity) {
     Card {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("Recipe", style = MaterialTheme.typography.titleLarge)
-            Text(b.flourMix)
+            val breakdown = b.flourBreakdown
+            if (breakdown != null && breakdown.isNotEmpty()) {
+                breakdown.forEach { entry ->
+                    val pct = if (b.flourTotalG > 0) entry.grams * 100 / b.flourTotalG else 0
+                    Text("· ${entry.grams}g ${entry.type} (${pct}%)")
+                }
+            } else {
+                Text(b.flourMix)
+            }
             Text("${b.flourTotalG}g flour · ${b.waterG}g water (${b.hydrationPct.toInt()}%) · ${b.saltG}g salt")
             b.notes?.let { Text("Plan: $it", style = MaterialTheme.typography.bodySmall) }
         }

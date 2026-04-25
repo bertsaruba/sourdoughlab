@@ -11,6 +11,7 @@ import com.sourdoughlab.SourdoughLabApp
 import com.sourdoughlab.ai.IgPostGenerator
 import com.sourdoughlab.data.db.entity.AliquotReadingEntity
 import com.sourdoughlab.data.db.entity.BakeEntity
+import com.sourdoughlab.data.db.entity.FlourEntry
 import com.sourdoughlab.data.db.entity.StarterFeedingEntity
 import com.sourdoughlab.data.db.entity.StarterType
 import com.sourdoughlab.data.repo.BakeRepository
@@ -52,8 +53,7 @@ class BakeListViewModel(repo: BakeRepository) : ViewModel() {
 
 class NewBakeViewModel(private val repo: BakeRepository) : ViewModel() {
     suspend fun save(
-        flourMix: String,
-        flourTotalG: Int,
+        flourBreakdown: List<FlourEntry>,
         hydrationPct: Double,
         saltPct: Double,
         starterType: StarterType,
@@ -71,6 +71,8 @@ class NewBakeViewModel(private val repo: BakeRepository) : ViewModel() {
         notes: String?,
     ): Long {
         val number = repo.nextBakeNumber()
+        val flourTotalG = flourBreakdown.sumOf { it.grams }
+        val flourMix = flourBreakdown.joinToString(" / ") { "${it.grams}g ${it.type}" }
         val starterAmountG = (flourTotalG * inoculationPct / 100.0).roundToInt()
         val waterG = (flourTotalG * hydrationPct / 100.0).roundToInt()
         val saltG = (flourTotalG * saltPct / 100.0).roundToInt()
@@ -81,6 +83,7 @@ class NewBakeViewModel(private val repo: BakeRepository) : ViewModel() {
                 ambientTempC = ambientTempC,
                 notes = notes,
                 flourMix = flourMix,
+                flourBreakdown = flourBreakdown,
                 flourTotalG = flourTotalG,
                 waterG = waterG,
                 saltG = saltG,

@@ -33,7 +33,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.sourdoughlab.data.db.entity.FlourEntry
 import com.sourdoughlab.data.db.entity.StarterType
+import com.sourdoughlab.ui.screens.bakes.components.FlourMixEditor
 import com.sourdoughlab.ui.viewmodel.NewBakeViewModel
 import com.sourdoughlab.ui.viewmodel.appViewModel
 import kotlinx.coroutines.launch
@@ -44,9 +46,8 @@ fun NewBakeScreen(onDone: () -> Unit) {
     val vm: NewBakeViewModel = appViewModel { it.newBake() }
     val scope = rememberCoroutineScope()
 
-    // Recipe
-    var flourMix by remember { mutableStateOf("200 bread / 200 ww / 100 rye") }
-    var flourTotal by remember { mutableStateOf("500") }
+    // Recipe — flour mix is now structured
+    var flourEntries by remember { mutableStateOf<List<FlourEntry>>(emptyList()) }
     var hydration by remember { mutableStateOf("70") }
     var saltPct by remember { mutableStateOf("2") }
 
@@ -92,13 +93,13 @@ fun NewBakeScreen(onDone: () -> Unit) {
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            SectionHeader("Recipe")
-            OutlinedTextField(
-                value = flourMix, onValueChange = { flourMix = it },
-                label = { Text("Flour mix (freeform)") },
-                modifier = Modifier.fillMaxWidth(),
+            SectionHeader("Flour mix")
+            FlourMixEditor(
+                entries = flourEntries,
+                onChange = { flourEntries = it },
             )
-            NumField("Total flour (g)", flourTotal) { flourTotal = it }
+
+            SectionHeader("Hydration & salt")
             NumField("Hydration (%)", hydration) { hydration = it }
             NumField("Salt (%)", saltPct) { saltPct = it }
 
@@ -139,11 +140,16 @@ fun NewBakeScreen(onDone: () -> Unit) {
             NumField("Aliquot target rise (%)", aliquotTarget) { aliquotTarget = it }
             AssistChip(
                 onClick = {
+                    flourEntries = listOf(
+                        FlourEntry("Bread", 200),
+                        FlourEntry("Whole wheat", 200),
+                        FlourEntry("Rye", 100),
+                    )
                     ambientTemp = "28"; inoculation = "5"; starterType = StarterType.STIFF
                     starterHydration = "50"; bulkHours = "7"; aliquotTarget = "50"
                     ovenTempC = "240"; bakeMinutes = "40"; dutchOven = true
                 },
-                label = { Text("Aruba defaults: 28°C, stiff, 5%, 7h bulk, dutch oven 240°C/40min") },
+                label = { Text("Aruba defaults: 200/200/100, 28°C, stiff, 5%, 7h, dutch 240°/40min") },
             )
 
             SectionHeader("Notes")
@@ -153,12 +159,13 @@ fun NewBakeScreen(onDone: () -> Unit) {
                 modifier = Modifier.fillMaxWidth(),
             )
 
+            val totalFlour = flourEntries.sumOf { it.grams }
             Button(
+                enabled = totalFlour > 0,
                 onClick = {
                     scope.launch {
                         vm.save(
-                            flourMix = flourMix,
-                            flourTotalG = flourTotal.toIntOrNull() ?: 0,
+                            flourBreakdown = flourEntries.filter { it.grams > 0 },
                             hydrationPct = hydration.toDoubleOrNull() ?: 0.0,
                             saltPct = saltPct.toDoubleOrNull() ?: 2.0,
                             starterType = starterType,
@@ -180,7 +187,10 @@ fun NewBakeScreen(onDone: () -> Unit) {
                 },
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text("Save bake")
+                Text(
+                    if (totalFlour == 0) "Add flour to enable save"
+                    else "Save bake (${totalFlour}g flour)"
+                )
             }
         }
     }

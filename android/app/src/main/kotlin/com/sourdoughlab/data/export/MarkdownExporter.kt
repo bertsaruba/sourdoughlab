@@ -31,7 +31,17 @@ object MarkdownExporter {
         appendLine()
 
         appendLine("## Recipe")
-        appendLine("- Flour mix: ${bake.flourMix} (${bake.flourTotalG} g total)")
+        val breakdown = bake.flourBreakdown
+        if (!breakdown.isNullOrEmpty()) {
+            appendLine("Flour mix:")
+            breakdown.forEach { e ->
+                val pct = if (bake.flourTotalG > 0) e.grams * 100 / bake.flourTotalG else 0
+                appendLine("- ${e.grams} g ${e.type} (${pct}%)")
+            }
+            appendLine("- **Total: ${bake.flourTotalG} g**")
+        } else {
+            appendLine("- Flour mix: ${bake.flourMix} (${bake.flourTotalG} g total)")
+        }
         appendLine("- Water: ${bake.waterG} g (${bake.hydrationPct.toInt()}%)")
         appendLine("- Salt: ${bake.saltG} g")
         appendLine()

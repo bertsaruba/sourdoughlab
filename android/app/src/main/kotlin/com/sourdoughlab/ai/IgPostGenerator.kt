@@ -43,7 +43,17 @@ class IgPostGenerator(private val claude: ClaudeClient = ClaudeClient()) {
             readings.joinToString("; ") { "${it.risePct.toInt()}% rise" }
         return buildString {
             appendLine("Bake #${bake.bakeNumber}")
-            appendLine("Flour mix: ${bake.flourMix} (${bake.flourTotalG}g total)")
+            val breakdown = bake.flourBreakdown
+            if (!breakdown.isNullOrEmpty()) {
+                appendLine("Flour mix:")
+                breakdown.forEach { e ->
+                    val pct = if (bake.flourTotalG > 0) e.grams * 100 / bake.flourTotalG else 0
+                    appendLine("  - ${e.grams}g ${e.type} (${pct}%)")
+                }
+                appendLine("  Total: ${bake.flourTotalG}g")
+            } else {
+                appendLine("Flour mix: ${bake.flourMix} (${bake.flourTotalG}g total)")
+            }
             appendLine("Hydration: ${bake.hydrationPct.toInt()}%")
             appendLine("Starter: ${bake.starterType} @ ${bake.starterHydrationPct}% hydration, ${bake.inoculationPct}% inoculatie (${bake.starterAmountG}g)")
             bake.autolyseMinutes?.let { appendLine("Fermentolyse: ${it} min") }

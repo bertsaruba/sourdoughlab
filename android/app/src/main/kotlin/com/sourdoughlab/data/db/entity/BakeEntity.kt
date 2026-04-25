@@ -20,7 +20,8 @@ data class BakeEntity(
     val notes: String? = null,
 
     // Recipe (constants)
-    val flourMix: String, // freeform for now: "200 bread / 200 whole wheat / 100 rye"
+    val flourMix: String,                       // human-readable summary (derived from breakdown for new bakes)
+    val flourBreakdown: List<FlourEntry>? = null, // structured per-type breakdown (null for legacy rows)
     val flourTotalG: Int,
     val waterG: Int,
     val saltG: Int,

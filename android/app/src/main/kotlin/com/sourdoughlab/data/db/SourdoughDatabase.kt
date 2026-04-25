@@ -19,7 +19,7 @@ import com.sourdoughlab.data.db.entity.StarterFeedingEntity
         AliquotReadingEntity::class,
         StarterFeedingEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -40,13 +40,20 @@ abstract class SourdoughDatabase : RoomDatabase() {
             }
         }
 
+        // v3 adds structured per-flour-type breakdown stored as JSON.
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE bakes ADD COLUMN flourBreakdown TEXT")
+            }
+        }
+
         fun create(context: Context): SourdoughDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
                 SourdoughDatabase::class.java,
                 "sourdoughlab.db",
             )
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build()
     }
 }
