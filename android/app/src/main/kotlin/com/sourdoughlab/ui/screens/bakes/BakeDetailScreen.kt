@@ -1,13 +1,32 @@
 package com.sourdoughlab.ui.screens.bakes
 
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -17,11 +36,27 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.compose.AsyncImage
+import com.sourdoughlab.data.db.entity.AliquotReadingEntity
+import com.sourdoughlab.data.db.entity.BakeEntity
+import com.sourdoughlab.data.export.MarkdownExporter
+import com.sourdoughlab.data.photo.persistReadAccess
+import com.sourdoughlab.ui.screens.bakes.components.AliquotDialog
+import com.sourdoughlab.ui.screens.bakes.components.IgPostDialog
+import com.sourdoughlab.ui.screens.bakes.components.ScoringDialog
 import com.sourdoughlab.ui.viewmodel.BakeDetailViewModel
+import com.sourdoughlab.ui.viewmodel.IgState
 import com.sourdoughlab.ui.viewmodel.appViewModel
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -29,6 +64,21 @@ fun BakeDetailScreen(bakeId: Long, onBack: () -> Unit) {
     val vm: BakeDetailViewModel = appViewModel { it.bakeDetail(bakeId) }
     val bake by vm.bake.collectAsStateWithLifecycle()
     val readings by vm.readings.collectAsStateWithLifecycle()
+    val ig by vm.igState.collectAsStateWithLifecycle()
+    val ctx = LocalContext.current
+
+    var showAliquotDialog by remember { mutableStateOf(false) }
+    var showScoringDialog by remember { mutableStateOf(false) }
+    var menuOpen by remember { mutableStateOf(false) }
+
+    val crumbPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            ctx.persistReadAccess(uri)
+            vm.setCrumbPhoto(uri.toString())
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -38,6 +88,29 @@ fun BakeDetailScreen(bakeId: Long, onBack: () -> Unit) {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, null)
                     }
+                },
+                actions = {
+                    IconButton(onClick = { menuOpen = true }) {
+                        Icon(Icons.Default.MoreVert, "Menu")
+                    }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Share as markdown") },
+                            leadingIcon = { Icon(Icons.Default.Share, null) },
+                            onClick = {
+                                menuOpen = false
+                                bake?.let { shareMarkdown(ctx, it, readings) }
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Generate IG post") },
+                            leadingIcon = { Icon(Icons.Default.AutoAwesome, null) },
+                            onClick = {
+                                menuOpen = false
+                                vm.generateIgPost()
+                            }
+                        )
+                    }
                 }
             )
         }
@@ -45,34 +118,205 @@ fun BakeDetailScreen(bakeId: Long, onBack: () -> Unit) {
         val b = bake
         if (b == null) {
             Text("Loading…", modifier = Modifier.padding(padding).padding(16.dp))
-        } else {
-            Column(
-                modifier = Modifier
-                    .padding(padding)
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+            return@Scaffold
+        }
+
+        Column(
+            modifier = Modifier
+                .padding(padding)
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            RecipeSection(b)
+            ProcessSection(b)
+            AliquotSection(
+                target = b.aliquotTargetPct,
+                readings = readings,
+                onLog = { showAliquotDialog = true },
+            )
+            CrumbSection(
+                photoUri = b.crumbPhotoUri,
+                onPick = {
+                    crumbPicker.launch(
+                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                    )
+                },
+            )
+            ScoreSection(b, onEdit = { showScoringDialog = true })
+        }
+    }
+
+    if (showAliquotDialog) {
+        AliquotDialog(
+            onDismiss = { showAliquotDialog = false },
+            onSave = { rise, photo -> vm.addReading(rise, photo) },
+        )
+    }
+    if (showScoringDialog) {
+        val current = bake ?: return
+        ScoringDialog(
+            initialOverall = current.overallScore,
+            initialCrust = current.crustScore,
+            initialCrumb = current.crumbScore,
+            initialOvenSpring = current.ovenSpringScore,
+            initialTaste = current.tasteScore,
+            initialNotes = current.resultNotes,
+            onDismiss = { showScoringDialog = false },
+            onSave = { o, c, cr, sp, t, n -> vm.saveScores(o, c, cr, sp, t, n) },
+        )
+    }
+    if (ig !is IgState.Idle) {
+        IgPostDialog(
+            state = ig,
+            onDismiss = vm::resetIgState,
+            onRetry = vm::generateIgPost,
+        )
+    }
+}
+
+@Composable
+private fun RecipeSection(b: BakeEntity) {
+    Card {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Recipe", style = MaterialTheme.typography.titleLarge)
+            Text(b.flourMix)
+            Text("${b.flourTotalG}g flour · ${b.waterG}g water (${b.hydrationPct.toInt()}%) · ${b.saltG}g salt")
+            b.notes?.let { Text("Plan: $it", style = MaterialTheme.typography.bodySmall) }
+        }
+    }
+}
+
+@Composable
+private fun ProcessSection(b: BakeEntity) {
+    Card {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Process", style = MaterialTheme.typography.titleLarge)
+            Text("${b.starterType} starter @ ${b.starterHydrationPct}% hydration")
+            Text("Inoculation: ${b.inoculationPct}% (${b.starterAmountG}g)")
+            b.ambientTempC?.let { Text("Ambient: ${it}°C") }
+        }
+    }
+}
+
+@Composable
+private fun AliquotSection(
+    target: Int?,
+    readings: List<AliquotReadingEntity>,
+    onLog: () -> Unit,
+) {
+    val fmt = DateTimeFormatter.ofPattern("HH:mm").withZone(ZoneId.systemDefault())
+    Card {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
             ) {
-                Text("Recipe", style = MaterialTheme.typography.titleLarge)
-                Text(b.flourMix)
-                Text("${b.flourTotalG}g flour · ${b.hydrationPct.toInt()}% hydration · ${b.saltG}g salt")
-
-                Text("Process", style = MaterialTheme.typography.titleLarge)
-                Text("${b.starterType} starter @ ${b.starterHydrationPct}% hydration")
-                Text("Inoculation: ${b.inoculationPct}% (${b.starterAmountG}g)")
-                b.aliquotTargetPct?.let { Text("Aliquot target: $it%") }
-                b.ambientTempC?.let { Text("Ambient: ${it}°C") }
-
-                Text("Aliquot readings (${readings.size})", style = MaterialTheme.typography.titleLarge)
-                if (readings.isEmpty()) {
-                    Text("None yet — log photos every 30–60 min during bulk.")
-                } else {
-                    readings.forEach { r ->
-                        Text("· ${r.risePct}% rise")
+                Text("Aliquot timeline", style = MaterialTheme.typography.titleLarge)
+                AssistChip(
+                    onClick = onLog,
+                    label = { Text("Log reading") },
+                    leadingIcon = {
+                        Icon(Icons.Default.Timer, null, modifier = Modifier.height(18.dp))
+                    },
+                )
+            }
+            target?.let { Text("Target: $it% rise", style = MaterialTheme.typography.bodyMedium) }
+            if (readings.isEmpty()) {
+                Text(
+                    "Geen readings nog. Log elke 30–60 min tijdens bulk.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            } else {
+                readings.forEach { r ->
+                    val t = fmt.format(Instant.ofEpochMilli(r.timestampMs))
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(t, style = MaterialTheme.typography.bodyMedium)
+                        Text("${r.risePct.toInt()}% rise", style = MaterialTheme.typography.bodyMedium)
+                        if (r.photoUri != null) Text("📷", style = MaterialTheme.typography.bodyMedium)
                     }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun CrumbSection(photoUri: String?, onPick: () -> Unit) {
+    Card {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Crumb shot", style = MaterialTheme.typography.titleLarge)
+            if (photoUri != null) {
+                AsyncImage(
+                    model = photoUri,
+                    contentDescription = "Crumb photo",
+                    modifier = Modifier.fillMaxWidth().height(220.dp),
+                )
+                AssistChip(
+                    onClick = onPick,
+                    label = { Text("Replace photo") },
+                    leadingIcon = { Icon(Icons.Default.PhotoCamera, null) },
+                )
+            } else {
+                AssistChip(
+                    onClick = onPick,
+                    label = { Text("Add crumb photo") },
+                    leadingIcon = { Icon(Icons.Default.PhotoCamera, null) },
+                    colors = AssistChipDefaults.assistChipColors(),
+                )
+                Text(
+                    "Pak hem uit Photos — picker werkt zonder permissions.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ScoreSection(b: BakeEntity, onEdit: () -> Unit) {
+    Card {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+            ) {
+                Text("Result", style = MaterialTheme.typography.titleLarge)
+                AssistChip(
+                    onClick = onEdit,
+                    label = { Text(if (b.overallScore == null) "Score bake" else "Edit") },
+                    leadingIcon = { Icon(Icons.Default.Star, null, modifier = Modifier.height(18.dp)) },
+                )
+            }
+            if (b.overallScore == null) {
+                Text("Nog niet gescoord.", style = MaterialTheme.typography.bodyMedium)
+            } else {
+                Text("Overall: ${b.overallScore}/10", style = MaterialTheme.typography.bodyLarge)
+                b.crustScore?.let { Text("Crust: $it/10") }
+                b.crumbScore?.let { Text("Crumb: $it/10") }
+                b.ovenSpringScore?.let { Text("Oven spring: $it/10") }
+                b.tasteScore?.let { Text("Taste: $it/10") }
+                b.resultNotes?.let {
+                    Text(it, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp))
+                }
+            }
+        }
+    }
+}
+
+private fun shareMarkdown(
+    ctx: android.content.Context,
+    bake: BakeEntity,
+    readings: List<AliquotReadingEntity>,
+) {
+    val md = MarkdownExporter.render(bake, readings)
+    val intent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_SUBJECT, "Bake #${bake.bakeNumber}")
+        putExtra(Intent.EXTRA_TEXT, md)
+    }
+    ctx.startActivity(Intent.createChooser(intent, "Share bake"))
 }

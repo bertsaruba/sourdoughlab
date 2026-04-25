@@ -1,6 +1,8 @@
 package com.sourdoughlab
 
 import android.app.Application
+import com.sourdoughlab.ai.ClaudeClient
+import com.sourdoughlab.ai.IgPostGenerator
 import com.sourdoughlab.data.db.SourdoughDatabase
 import com.sourdoughlab.data.repo.BakeRepository
 import com.sourdoughlab.data.repo.StarterRepository
@@ -15,4 +17,7 @@ class SourdoughLabApp : Application() {
 
     val bakeRepository: BakeRepository by lazy { BakeRepository(database.bakeDao()) }
     val starterRepository: StarterRepository by lazy { StarterRepository(database.starterDao()) }
+
+    private val claudeClient by lazy { ClaudeClient() }
+    val igPostGenerator: IgPostGenerator by lazy { IgPostGenerator(claudeClient) }
 }

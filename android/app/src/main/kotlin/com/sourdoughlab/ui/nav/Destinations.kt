@@ -1,8 +1,8 @@
 package com.sourdoughlab.ui.nav
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Calculate
-import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Science
 import androidx.compose.material.icons.outlined.Thermostat
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -28,7 +28,7 @@ data class BottomNavItem(
 )
 
 val BottomNavItems = listOf(
-    BottomNavItem(Destination.Bakes, "Bakes", Icons.Outlined.MenuBook),
+    BottomNavItem(Destination.Bakes, "Bakes", Icons.AutoMirrored.Outlined.MenuBook),
     BottomNavItem(Destination.Vagus, "Vagus", Icons.Outlined.Science),
     BottomNavItem(Destination.Calculator, "Recipe", Icons.Outlined.Calculate),
     BottomNavItem(Destination.Climate, "Climate", Icons.Outlined.Thermostat),
