@@ -191,7 +191,7 @@ private fun StartConversationDialog(
                     onClick = onFreeform,
                 )
                 StartOption(
-                    icon = { Icon(Icons.Outlined.MenuBook, null) },
+                    icon = { Icon(Icons.AutoMirrored.Outlined.MenuBook, null) },
                     title = "Latest bake",
                     subtitle = "Recept, hydratatie, aliquot readings van je laatste bake.",
                     onClick = onLatestBake,
