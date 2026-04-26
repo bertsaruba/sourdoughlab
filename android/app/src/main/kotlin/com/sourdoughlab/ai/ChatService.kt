@@ -22,6 +22,11 @@ class ChatService(
      * reply. [history] is the persisted message list BEFORE the new user
      * turn — append the user turn to it ourselves so the wire payload has
      * the right shape regardless of whether the caller has flushed yet.
+     *
+     * [rehydratedPriorPhoto] keeps the most-recent prior photo turn visible
+     * to Claude across follow-ups (e.g. "look again at that crumb shot").
+     * Carrying every prior photo would blow up tokens on long chats; carrying
+     * only the latest is a bounded, predictable cost.
      */
     suspend fun reply(
         history: List<MessageEntity>,
@@ -29,8 +34,12 @@ class ChatService(
         userText: String,
         userImageBytes: ByteArray?,
         userImageMediaType: String?,
+        rehydratedPriorPhoto: RehydratedPhoto? = null,
     ): Result<String> {
-        val turns = buildTurns(history, contextSummary, userText, userImageBytes, userImageMediaType)
+        val turns = buildTurns(
+            history, contextSummary, userText,
+            userImageBytes, userImageMediaType, rehydratedPriorPhoto,
+        )
         return claude.sendConversation(
             turns = turns,
             system = SYSTEM_PROMPT,
@@ -44,6 +53,7 @@ class ChatService(
         userText: String,
         userImageBytes: ByteArray?,
         userImageMediaType: String?,
+        rehydratedPriorPhoto: RehydratedPhoto?,
     ): List<ClaudeClient.Turn> {
         val turns = mutableListOf<ClaudeClient.Turn>()
         history.forEachIndexed { index, msg ->
@@ -52,7 +62,13 @@ class ChatService(
             } else {
                 msg.content
             }
-            turns += ClaudeClient.Turn(role = msg.role, text = text)
+            val attachImage = rehydratedPriorPhoto != null && rehydratedPriorPhoto.messageId == msg.id
+            turns += ClaudeClient.Turn(
+                role = msg.role,
+                text = text,
+                imageBytes = if (attachImage) rehydratedPriorPhoto?.bytes else null,
+                imageMediaType = if (attachImage) rehydratedPriorPhoto?.mediaType else null,
+            )
         }
 
         val isFirstUserTurn = history.none { it.role == "user" }
@@ -69,6 +85,13 @@ class ChatService(
         )
         return turns
     }
+
+    /** Image bytes resolved from a prior message's photoUri, threaded back into history. */
+    data class RehydratedPhoto(
+        val messageId: Long,
+        val bytes: ByteArray,
+        val mediaType: String,
+    )
 
     companion object {
 

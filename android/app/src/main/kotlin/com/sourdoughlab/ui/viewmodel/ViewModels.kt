@@ -453,7 +453,13 @@ class ChatViewModel(
     private val _sendState = MutableStateFlow<ChatSendState>(ChatSendState.Idle)
     val sendState: StateFlow<ChatSendState> = _sendState.asStateFlow()
 
-    fun send(text: String, photoUri: String?, imageBytes: ByteArray?, imageMediaType: String?) {
+    fun send(
+        text: String,
+        photoUri: String?,
+        imageBytes: ByteArray?,
+        imageMediaType: String?,
+        rehydratedPriorPhoto: ChatService.RehydratedPhoto? = null,
+    ) {
         if (text.isBlank() && imageBytes == null) return
         _sendState.value = ChatSendState.Sending
         viewModelScope.launch {
@@ -473,6 +479,7 @@ class ChatViewModel(
                 userText = text,
                 userImageBytes = imageBytes,
                 userImageMediaType = imageMediaType,
+                rehydratedPriorPhoto = rehydratedPriorPhoto,
             )
             result.fold(
                 onSuccess = { reply ->

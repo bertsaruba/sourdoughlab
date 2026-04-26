@@ -54,6 +54,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import com.sourdoughlab.ai.ChatService
 import com.sourdoughlab.data.db.entity.MessageEntity
 import com.sourdoughlab.data.photo.createCaptureUri
 import com.sourdoughlab.data.photo.imageMediaType
@@ -124,7 +125,23 @@ fun ChatScreen(conversationId: Long, onBack: () -> Unit) {
             Composer(
                 enabled = !sending,
                 onSend = { text, photoUri, bytes, mediaType ->
-                    vm.send(text, photoUri, bytes, mediaType)
+                    // Carry forward the most recent prior user-photo turn so
+                    // follow-ups like "look again at that crumb" still see it.
+                    val priorPhotoMsg = messages.lastOrNull {
+                        it.role == "user" && !it.photoUri.isNullOrBlank()
+                    }
+                    val rehydrated = priorPhotoMsg?.photoUri?.let { uriStr ->
+                        val parsed = Uri.parse(uriStr)
+                        val priorBytes = ctx.readUriBytes(parsed)
+                        if (priorBytes != null) {
+                            ChatService.RehydratedPhoto(
+                                messageId = priorPhotoMsg.id,
+                                bytes = priorBytes,
+                                mediaType = ctx.imageMediaType(parsed),
+                            )
+                        } else null
+                    }
+                    vm.send(text, photoUri, bytes, mediaType, rehydratedPriorPhoto = rehydrated)
                 },
             )
         },
