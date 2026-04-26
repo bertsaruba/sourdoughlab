@@ -38,6 +38,9 @@ interface ChatDao {
     @Insert
     suspend fun insertMessage(message: MessageEntity): Long
 
+    @Query("DELETE FROM chat_messages WHERE id = :id")
+    suspend fun deleteMessage(id: Long)
+
     @Query("UPDATE conversations SET lastMessageMs = :ms WHERE id = :id")
     suspend fun touchConversation(id: Long, ms: Long)
 }

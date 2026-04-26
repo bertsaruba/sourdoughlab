@@ -61,4 +61,10 @@ class ChatRepository(private val dao: ChatDao) {
         dao.touchConversation(conversationId, now)
         return id
     }
+
+    /** Rollback a persisted message and restore the conversation's prior lastMessageMs. */
+    suspend fun rollbackMessage(messageId: Long, conversationId: Long, priorLastMessageMs: Long) {
+        dao.deleteMessage(messageId)
+        dao.touchConversation(conversationId, priorLastMessageMs)
+    }
 }

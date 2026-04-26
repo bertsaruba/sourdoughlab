@@ -458,7 +458,9 @@ class ChatViewModel(
         _sendState.value = ChatSendState.Sending
         viewModelScope.launch {
             val historyBefore = chats.snapshotMessages(conversationId)
-            chats.appendMessage(
+            val priorLastMs = chats.conversation(conversationId).first()?.lastMessageMs
+                ?: System.currentTimeMillis()
+            val userMessageId = chats.appendMessage(
                 conversationId = conversationId,
                 role = "user",
                 content = text,
@@ -482,6 +484,10 @@ class ChatViewModel(
                     _sendState.value = ChatSendState.Idle
                 },
                 onFailure = {
+                    // Roll back the user turn so it doesn't pollute future history,
+                    // and restore the conversation's prior lastMessageMs so the
+                    // chat list ordering reflects the last successful exchange.
+                    chats.rollbackMessage(userMessageId, conversationId, priorLastMs)
                     _sendState.value = ChatSendState.Error(it.message ?: "Unknown error")
                 },
             )
