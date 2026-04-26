@@ -10,13 +10,17 @@ import androidx.compose.runtime.Composable
 import com.sourdoughlab.SourdoughLabApp
 import com.sourdoughlab.ai.AiCoach
 import com.sourdoughlab.ai.AliquotVision
+import com.sourdoughlab.ai.ChatService
 import com.sourdoughlab.ai.IgPostGenerator
 import com.sourdoughlab.data.db.entity.AliquotReadingEntity
 import com.sourdoughlab.data.db.entity.BakeEntity
+import com.sourdoughlab.data.db.entity.ConversationEntity
 import com.sourdoughlab.data.db.entity.FlourEntry
+import com.sourdoughlab.data.db.entity.MessageEntity
 import com.sourdoughlab.data.db.entity.StarterFeedingEntity
 import com.sourdoughlab.data.db.entity.StarterType
 import com.sourdoughlab.data.repo.BakeRepository
+import com.sourdoughlab.data.repo.ChatRepository
 import com.sourdoughlab.data.repo.StarterRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -34,8 +38,8 @@ inline fun <reified VM : ViewModel> appViewModel(crossinline build: (Factory) ->
         initializer {
             val app = this[APPLICATION_KEY] as SourdoughLabApp
             build(Factory(
-                app.bakeRepository, app.starterRepository,
-                app.igPostGenerator, app.aiCoach, app.aliquotVision,
+                app.bakeRepository, app.starterRepository, app.chatRepository,
+                app.igPostGenerator, app.aiCoach, app.aliquotVision, app.chatService,
             ))
         }
     })
@@ -43,14 +47,18 @@ inline fun <reified VM : ViewModel> appViewModel(crossinline build: (Factory) ->
 class Factory(
     private val bakes: BakeRepository,
     private val starter: StarterRepository,
+    private val chats: ChatRepository,
     private val ig: IgPostGenerator,
     private val coach: AiCoach,
     private val vision: AliquotVision,
+    private val chatService: ChatService,
 ) {
     fun bakeList() = BakeListViewModel(bakes)
     fun bakeForm(bakeId: Long?) = BakeFormViewModel(bakes, bakeId)
-    fun bakeDetail(id: Long) = BakeDetailViewModel(bakes, ig, coach, vision, id)
+    fun bakeDetail(id: Long) = BakeDetailViewModel(bakes, chats, ig, coach, vision, id)
     fun vagus() = VagusViewModel(starter)
+    fun chatList() = ChatListViewModel(chats, bakes, starter)
+    fun chat(conversationId: Long) = ChatViewModel(chats, chatService, conversationId)
 }
 
 class BakeListViewModel(repo: BakeRepository) : ViewModel() {
@@ -169,6 +177,7 @@ sealed interface CoachState {
 
 class BakeDetailViewModel(
     private val repo: BakeRepository,
+    private val chats: ChatRepository,
     private val ig: IgPostGenerator,
     private val coach: AiCoach,
     private val vision: AliquotVision,
@@ -285,6 +294,25 @@ class BakeDetailViewModel(
     /** One-shot vision call. Caller awaits the Result, no flow indirection. */
     suspend fun estimateAliquot(imageBytes: ByteArray, imageMediaType: String): Result<AliquotVision.Estimate> =
         vision.estimate(imageBytes, imageMediaType)
+
+    /**
+     * Spin up a new chat conversation snapshotted to this bake. Calls
+     * [onCreated] with the new conversation id so the screen can navigate
+     * into it.
+     */
+    fun startBakeConversation(onCreated: (Long) -> Unit) {
+        val current = bake.value ?: return
+        val readingsSnapshot = readings.value
+        viewModelScope.launch {
+            val summary = ChatService.bakeContext(current, readingsSnapshot)
+            val conversationId = chats.createConversation(
+                title = "Bake #${current.bakeNumber}",
+                bakeId = current.id,
+                contextSummary = summary,
+            )
+            onCreated(conversationId)
+        }
+    }
 }
 
 class VagusViewModel(private val repo: StarterRepository) : ViewModel() {
@@ -340,5 +368,136 @@ class VagusViewModel(private val repo: StarterRepository) : ViewModel() {
 
     fun deleteFeeding(id: Long) {
         viewModelScope.launch { repo.delete(id) }
+    }
+}
+
+sealed interface ChatSendState {
+    data object Idle : ChatSendState
+    data object Sending : ChatSendState
+    data class Error(val message: String) : ChatSendState
+}
+
+class ChatListViewModel(
+    private val chats: ChatRepository,
+    private val bakes: BakeRepository,
+    private val starter: StarterRepository,
+) : ViewModel() {
+
+    val conversations = chats.conversations()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList<ConversationEntity>())
+
+    /** Freeform "ask anything about sourdough" — no bake context attached. */
+    fun startFreeform(onCreated: (Long) -> Unit) {
+        viewModelScope.launch {
+            val id = chats.createConversation(
+                title = "New chat",
+                contextSummary = null,
+            )
+            onCreated(id)
+        }
+    }
+
+    /** Snapshot the latest bake into a new conversation. */
+    fun startLatestBake(onCreated: (Long) -> Unit) {
+        viewModelScope.launch {
+            val all = bakes.bakes().first()
+            val latest = all.firstOrNull() ?: return@launch
+            val readings = bakes.aliquotReadings(latest.id).first()
+            val summary = ChatService.bakeContext(latest, readings)
+            val id = chats.createConversation(
+                title = "Bake #${latest.bakeNumber}",
+                bakeId = latest.id,
+                contextSummary = summary,
+            )
+            onCreated(id)
+        }
+    }
+
+    /** Snapshot the Vagus starter's recent feedings into a new conversation. */
+    fun startVagus(onCreated: (Long) -> Unit) {
+        viewModelScope.launch {
+            val feedings = starter.feedings().first()
+            val summary = ChatService.starterContext(feedings)
+            val id = chats.createConversation(
+                title = "Vagus starter",
+                starterScope = "Vagus",
+                contextSummary = summary,
+            )
+            onCreated(id)
+        }
+    }
+
+    fun delete(id: Long) {
+        viewModelScope.launch { chats.deleteConversation(id) }
+    }
+
+    fun rename(id: Long, title: String) {
+        viewModelScope.launch { chats.renameConversation(id, title.trim().ifBlank { "Chat" }) }
+    }
+}
+
+class ChatViewModel(
+    private val chats: ChatRepository,
+    private val service: ChatService,
+    val conversationId: Long,
+) : ViewModel() {
+
+    val conversation: StateFlow<ConversationEntity?> =
+        chats.conversation(conversationId)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    val messages: StateFlow<List<MessageEntity>> =
+        chats.messages(conversationId)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    private val _sendState = MutableStateFlow<ChatSendState>(ChatSendState.Idle)
+    val sendState: StateFlow<ChatSendState> = _sendState.asStateFlow()
+
+    fun send(text: String, photoUri: String?, imageBytes: ByteArray?, imageMediaType: String?) {
+        if (text.isBlank() && imageBytes == null) return
+        _sendState.value = ChatSendState.Sending
+        viewModelScope.launch {
+            val historyBefore = chats.snapshotMessages(conversationId)
+            chats.appendMessage(
+                conversationId = conversationId,
+                role = "user",
+                content = text,
+                photoUri = photoUri,
+            )
+            val ctx = chats.conversation(conversationId).first()?.contextSummary
+            val result = service.reply(
+                history = historyBefore,
+                contextSummary = ctx,
+                userText = text,
+                userImageBytes = imageBytes,
+                userImageMediaType = imageMediaType,
+            )
+            result.fold(
+                onSuccess = { reply ->
+                    chats.appendMessage(
+                        conversationId = conversationId,
+                        role = "assistant",
+                        content = reply,
+                    )
+                    _sendState.value = ChatSendState.Idle
+                },
+                onFailure = {
+                    _sendState.value = ChatSendState.Error(it.message ?: "Unknown error")
+                },
+            )
+        }
+    }
+
+    fun clearError() { _sendState.value = ChatSendState.Idle }
+
+    fun rename(title: String) {
+        viewModelScope.launch { chats.renameConversation(conversationId, title.trim().ifBlank { "Chat" }) }
+    }
+
+    fun delete(onDone: () -> Unit) {
+        viewModelScope.launch {
+            chats.deleteConversation(conversationId)
+            onDone()
+        }
     }
 }

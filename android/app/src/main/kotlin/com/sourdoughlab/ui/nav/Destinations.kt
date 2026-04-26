@@ -1,6 +1,7 @@
 package com.sourdoughlab.ui.nav
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Calculate
 import androidx.compose.material.icons.outlined.Science
@@ -25,6 +26,13 @@ sealed class Destination(val route: String) {
     data object Vagus : Destination("vagus")
     data object Calculator : Destination("calculator")
     data object Climate : Destination("climate")
+    data object Chat : Destination("chat")
+    data class ChatThread(val id: Long) : Destination("chat/$id") {
+        companion object {
+            const val ROUTE = "chat/{id}"
+            const val ARG = "id"
+        }
+    }
 }
 
 data class BottomNavItem(
@@ -38,4 +46,5 @@ val BottomNavItems = listOf(
     BottomNavItem(Destination.Vagus, "Vagus", Icons.Outlined.Science),
     BottomNavItem(Destination.Calculator, "Recipe", Icons.Outlined.Calculate),
     BottomNavItem(Destination.Climate, "Climate", Icons.Outlined.Thermostat),
+    BottomNavItem(Destination.Chat, "Chat", Icons.AutoMirrored.Outlined.Chat),
 )

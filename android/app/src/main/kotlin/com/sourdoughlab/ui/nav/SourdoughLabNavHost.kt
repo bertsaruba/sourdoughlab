@@ -19,6 +19,8 @@ import com.sourdoughlab.ui.screens.bakes.BakeDetailScreen
 import com.sourdoughlab.ui.screens.bakes.BakeFormScreen
 import com.sourdoughlab.ui.screens.bakes.BakeListScreen
 import com.sourdoughlab.ui.screens.calculator.CalculatorScreen
+import com.sourdoughlab.ui.screens.chat.ChatListScreen
+import com.sourdoughlab.ui.screens.chat.ChatScreen
 import com.sourdoughlab.ui.screens.climate.ClimateScreen
 import com.sourdoughlab.ui.screens.vagus.VagusScreen
 
@@ -82,11 +84,29 @@ fun SourdoughLabNavHost() {
                     bakeId = id,
                     onBack = { navController.popBackStack() },
                     onEdit = { navController.navigate("bakes/$id/edit") },
+                    onDiscuss = { conversationId ->
+                        navController.navigate("chat/$conversationId")
+                    },
                 )
             }
             composable(Destination.Vagus.route) { VagusScreen() }
             composable(Destination.Calculator.route) { CalculatorScreen() }
             composable(Destination.Climate.route) { ClimateScreen() }
+            composable(Destination.Chat.route) {
+                ChatListScreen(
+                    onOpenConversation = { id -> navController.navigate("chat/$id") },
+                )
+            }
+            composable(
+                Destination.ChatThread.ROUTE,
+                arguments = listOf(navArgument(Destination.ChatThread.ARG) { type = NavType.LongType }),
+            ) { entry ->
+                val id = entry.arguments?.getLong(Destination.ChatThread.ARG) ?: 0L
+                ChatScreen(
+                    conversationId = id,
+                    onBack = { navController.popBackStack() },
+                )
+            }
         }
     }
 }

@@ -17,6 +17,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -70,7 +71,12 @@ import java.time.format.DateTimeFormatter
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BakeDetailScreen(bakeId: Long, onBack: () -> Unit, onEdit: () -> Unit) {
+fun BakeDetailScreen(
+    bakeId: Long,
+    onBack: () -> Unit,
+    onEdit: () -> Unit,
+    onDiscuss: (conversationId: Long) -> Unit,
+) {
     val vm: BakeDetailViewModel = appViewModel { it.bakeDetail(bakeId) }
     val bake by vm.bake.collectAsStateWithLifecycle()
     val readings by vm.readings.collectAsStateWithLifecycle()
@@ -137,6 +143,14 @@ fun BakeDetailScreen(bakeId: Long, onBack: () -> Unit, onEdit: () -> Unit) {
                                 menuOpen = false
                                 vm.resetCoachState()
                                 showCoachDialog = true
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Discuss this bake") },
+                            leadingIcon = { Icon(Icons.AutoMirrored.Filled.Chat, null) },
+                            onClick = {
+                                menuOpen = false
+                                vm.startBakeConversation(onCreated = onDiscuss)
                             }
                         )
                         DropdownMenuItem(
