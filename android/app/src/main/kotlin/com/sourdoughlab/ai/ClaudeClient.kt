@@ -93,10 +93,12 @@ class ClaudeClient(
                                         put("data", Base64.encodeToString(turn.imageBytes, Base64.NO_WRAP))
                                     })
                                 })
-                                put(JSONObject().apply {
-                                    put("type", "text")
-                                    put("text", turn.text)
-                                })
+                                if (turn.text.isNotEmpty()) {
+                                    put(JSONObject().apply {
+                                        put("type", "text")
+                                        put("text", turn.text)
+                                    })
+                                }
                             })
                         } else {
                             put("content", turn.text)
