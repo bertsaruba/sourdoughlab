@@ -3,9 +3,12 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
-    <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- We don't access the camera API directly: TakePicture launches the
+         system camera via IMAGE_CAPTURE, which holds CAMERA itself. Declaring
+         android.permission.CAMERA here without a runtime grant would make
+         IMAGE_CAPTURE throw SecurityException on M+, breaking "Take photo". -->
     <uses-feature
         android:name="android.hardware.camera"
         android:required="false" />

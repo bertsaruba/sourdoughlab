@@ -28,9 +28,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.sourdoughlab.data.photo.createCaptureUri
-import com.sourdoughlab.data.photo.imageMediaType
 import com.sourdoughlab.data.photo.persistReadAccess
-import com.sourdoughlab.data.photo.readUriBytes
+import com.sourdoughlab.data.photo.readImageForUpload
 import com.sourdoughlab.ui.viewmodel.CoachState
 
 /**
@@ -140,9 +139,8 @@ fun CoachDialog(
             TextButton(
                 enabled = canAsk,
                 onClick = {
-                    val bytes = photoUri?.let { ctx.readUriBytes(it) }
-                    val mt = photoUri?.let { ctx.imageMediaType(it) }
-                    onAsk(question, bytes, mt)
+                    val img = photoUri?.let { ctx.readImageForUpload(it) }
+                    onAsk(question, img?.bytes, img?.mediaType)
                 }
             ) { Text(if (state is CoachState.Ready) "Ask again" else "Ask") }
         },

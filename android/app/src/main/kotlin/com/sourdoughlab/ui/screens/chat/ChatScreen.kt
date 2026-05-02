@@ -47,6 +47,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,12 +58,14 @@ import coil.compose.AsyncImage
 import com.sourdoughlab.ai.ChatService
 import com.sourdoughlab.data.db.entity.MessageEntity
 import com.sourdoughlab.data.photo.createCaptureUri
-import com.sourdoughlab.data.photo.imageMediaType
 import com.sourdoughlab.data.photo.persistReadAccess
-import com.sourdoughlab.data.photo.readUriBytes
+import com.sourdoughlab.data.photo.readImageForUpload
 import com.sourdoughlab.ui.viewmodel.ChatSendState
 import com.sourdoughlab.ui.viewmodel.ChatViewModel
 import com.sourdoughlab.ui.viewmodel.appViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -75,6 +78,7 @@ fun ChatScreen(conversationId: Long, onBack: () -> Unit) {
     val messages by vm.messages.collectAsStateWithLifecycle()
     val sendState by vm.sendState.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
+    val screenScope = rememberCoroutineScope()
 
     var menuOpen by remember { mutableStateOf(false) }
     var showRename by remember { mutableStateOf(false) }
@@ -130,18 +134,23 @@ fun ChatScreen(conversationId: Long, onBack: () -> Unit) {
                     val priorPhotoMsg = messages.lastOrNull {
                         it.role == "user" && !it.photoUri.isNullOrBlank()
                     }
-                    val rehydrated = priorPhotoMsg?.photoUri?.let { uriStr ->
-                        val parsed = Uri.parse(uriStr)
-                        val priorBytes = ctx.readUriBytes(parsed)
-                        if (priorBytes != null) {
-                            ChatService.RehydratedPhoto(
-                                messageId = priorPhotoMsg.id,
-                                bytes = priorBytes,
-                                mediaType = ctx.imageMediaType(parsed),
-                            )
-                        } else null
+                    val priorUriStr = priorPhotoMsg?.photoUri
+                    if (priorUriStr.isNullOrBlank()) {
+                        vm.send(text, photoUri, bytes, mediaType, rehydratedPriorPhoto = null)
+                    } else {
+                        screenScope.launch {
+                            val rehydrated = withContext(Dispatchers.IO) {
+                                ctx.readImageForUpload(Uri.parse(priorUriStr))?.let { img ->
+                                    ChatService.RehydratedPhoto(
+                                        messageId = priorPhotoMsg.id,
+                                        bytes = img.bytes,
+                                        mediaType = img.mediaType,
+                                    )
+                                }
+                            }
+                            vm.send(text, photoUri, bytes, mediaType, rehydratedPriorPhoto = rehydrated)
+                        }
                     }
-                    vm.send(text, photoUri, bytes, mediaType, rehydratedPriorPhoto = rehydrated)
                 },
             )
         },
@@ -355,8 +364,11 @@ private fun Composer(
     onSend: (text: String, photoUri: String?, imageBytes: ByteArray?, mediaType: String?) -> Unit,
 ) {
     val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
     var text by remember { mutableStateOf("") }
     var photoUri by remember { mutableStateOf<Uri?>(null) }
+    var photoError by remember { mutableStateOf<String?>(null) }
+    var processing by remember { mutableStateOf(false) }
 
     val picker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia()
@@ -364,6 +376,7 @@ private fun Composer(
         if (uri != null) {
             ctx.persistReadAccess(uri)
             photoUri = uri
+            photoError = null
         }
     }
 
@@ -371,7 +384,10 @@ private fun Composer(
     val capture = rememberLauncherForActivityResult(
         ActivityResultContracts.TakePicture()
     ) { ok ->
-        if (ok && pendingCapture != null) photoUri = pendingCapture
+        if (ok && pendingCapture != null) {
+            photoUri = pendingCapture
+            photoError = null
+        }
     }
 
     Surface(tonalElevation = 2.dp) {
@@ -387,8 +403,22 @@ private fun Composer(
                         contentDescription = "Selected photo",
                         modifier = Modifier.size(56.dp),
                     )
-                    TextButton(onClick = { photoUri = null }) { Text("Remove") }
+                    if (processing) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                        )
+                    }
+                    TextButton(onClick = { photoUri = null; photoError = null }) { Text("Remove") }
                 }
+            }
+            photoError?.let {
+                Text(
+                    it,
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(bottom = 4.dp),
+                )
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -424,14 +454,29 @@ private fun Composer(
                     maxLines = 5,
                 )
                 IconButton(
-                    enabled = enabled && (text.isNotBlank() || photoUri != null),
+                    enabled = enabled && !processing && (text.isNotBlank() || photoUri != null),
                     onClick = {
                         val capturedUri = photoUri
-                        val bytes = capturedUri?.let { ctx.readUriBytes(it) }
-                        val mt = capturedUri?.let { ctx.imageMediaType(it) }
-                        onSend(text.trim(), capturedUri?.toString(), bytes, mt)
-                        text = ""
-                        photoUri = null
+                        if (capturedUri == null) {
+                            onSend(text.trim(), null, null, null)
+                            text = ""
+                            return@IconButton
+                        }
+                        processing = true
+                        photoError = null
+                        scope.launch {
+                            val img = withContext(Dispatchers.IO) {
+                                ctx.readImageForUpload(capturedUri)
+                            }
+                            processing = false
+                            if (img == null) {
+                                photoError = "Kon foto niet verwerken — kies een andere foto."
+                            } else {
+                                onSend(text.trim(), capturedUri.toString(), img.bytes, img.mediaType)
+                                text = ""
+                                photoUri = null
+                            }
+                        }
                     },
                 ) {
                     Icon(Icons.AutoMirrored.Filled.Send, "Send")

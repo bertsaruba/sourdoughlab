@@ -32,9 +32,8 @@ import coil.compose.AsyncImage
 import com.sourdoughlab.ai.AliquotVision
 import com.sourdoughlab.data.db.entity.AliquotReadingEntity
 import com.sourdoughlab.data.photo.createCaptureUri
-import com.sourdoughlab.data.photo.imageMediaType
 import com.sourdoughlab.data.photo.persistReadAccess
-import com.sourdoughlab.data.photo.readUriBytes
+import com.sourdoughlab.data.photo.readImageForUpload
 import kotlinx.coroutines.launch
 
 /**
@@ -129,16 +128,14 @@ fun AliquotDialog(
                                 enabled = !estimating,
                                 onClick = {
                                     visionMessage = null
-                                    val uri = Uri.parse(uriStr)
-                                    val bytes = ctx.readUriBytes(uri)
-                                    if (bytes == null) {
+                                    val img = ctx.readImageForUpload(Uri.parse(uriStr))
+                                    if (img == null) {
                                         visionMessage = "Couldn't read photo bytes."
                                         return@AssistChip
                                     }
-                                    val mediaType = ctx.imageMediaType(uri)
                                     estimating = true
                                     scope.launch {
-                                        onEstimate(bytes, mediaType).fold(
+                                        onEstimate(img.bytes, img.mediaType).fold(
                                             onSuccess = { est ->
                                                 rise = est.risePct.toInt().toString()
                                                 visionMessage = "Claude: ${est.risePct.toInt()}% (${est.confidence}). ${est.notes}"
