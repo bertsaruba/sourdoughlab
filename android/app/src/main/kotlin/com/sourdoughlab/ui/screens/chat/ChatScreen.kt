@@ -57,9 +57,8 @@ import coil.compose.AsyncImage
 import com.sourdoughlab.ai.ChatService
 import com.sourdoughlab.data.db.entity.MessageEntity
 import com.sourdoughlab.data.photo.createCaptureUri
-import com.sourdoughlab.data.photo.imageMediaType
 import com.sourdoughlab.data.photo.persistReadAccess
-import com.sourdoughlab.data.photo.readUriBytes
+import com.sourdoughlab.data.photo.readImageForUpload
 import com.sourdoughlab.ui.viewmodel.ChatSendState
 import com.sourdoughlab.ui.viewmodel.ChatViewModel
 import com.sourdoughlab.ui.viewmodel.appViewModel
@@ -131,15 +130,13 @@ fun ChatScreen(conversationId: Long, onBack: () -> Unit) {
                         it.role == "user" && !it.photoUri.isNullOrBlank()
                     }
                     val rehydrated = priorPhotoMsg?.photoUri?.let { uriStr ->
-                        val parsed = Uri.parse(uriStr)
-                        val priorBytes = ctx.readUriBytes(parsed)
-                        if (priorBytes != null) {
+                        ctx.readImageForUpload(Uri.parse(uriStr))?.let { img ->
                             ChatService.RehydratedPhoto(
                                 messageId = priorPhotoMsg.id,
-                                bytes = priorBytes,
-                                mediaType = ctx.imageMediaType(parsed),
+                                bytes = img.bytes,
+                                mediaType = img.mediaType,
                             )
-                        } else null
+                        }
                     }
                     vm.send(text, photoUri, bytes, mediaType, rehydratedPriorPhoto = rehydrated)
                 },
@@ -427,9 +424,8 @@ private fun Composer(
                     enabled = enabled && (text.isNotBlank() || photoUri != null),
                     onClick = {
                         val capturedUri = photoUri
-                        val bytes = capturedUri?.let { ctx.readUriBytes(it) }
-                        val mt = capturedUri?.let { ctx.imageMediaType(it) }
-                        onSend(text.trim(), capturedUri?.toString(), bytes, mt)
+                        val img = capturedUri?.let { ctx.readImageForUpload(it) }
+                        onSend(text.trim(), capturedUri?.toString(), img?.bytes, img?.mediaType)
                         text = ""
                         photoUri = null
                     },
