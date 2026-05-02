@@ -7,6 +7,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
+import android.util.Log
 import java.io.ByteArrayOutputStream
 
 /**
@@ -47,8 +48,14 @@ fun Context.readImageForUpload(
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     contentResolver.openInputStream(uri)?.use {
         BitmapFactory.decodeStream(it, null, bounds)
-    } ?: return@runCatching null
-    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
+    } ?: run {
+        Log.e("PhotoUri", "openInputStream returned null for $uri")
+        return@runCatching null
+    }
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+        Log.e("PhotoUri", "decode bounds invalid w=${bounds.outWidth} h=${bounds.outHeight} type=${bounds.outMimeType} for $uri")
+        return@runCatching null
+    }
 
     val longest = maxOf(bounds.outWidth, bounds.outHeight)
     var sample = 1
@@ -58,7 +65,10 @@ fun Context.readImageForUpload(
         BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply {
             inSampleSize = sample
         })
-    } ?: return@runCatching null
+    } ?: run {
+        Log.e("PhotoUri", "decode returned null sample=$sample for $uri")
+        return@runCatching null
+    }
 
     val rotation = contentResolver.openInputStream(uri)?.use {
         runCatching { ExifInterface(it).rotationDegrees() }.getOrDefault(0)
@@ -84,6 +94,8 @@ fun Context.readImageForUpload(
     scaled.compress(Bitmap.CompressFormat.JPEG, jpegQuality, out)
     scaled.recycle()
     UploadImage(out.toByteArray())
+}.onFailure {
+    Log.e("PhotoUri", "readImageForUpload failed for $uri", it)
 }.getOrNull()
 
 private fun ExifInterface.rotationDegrees(): Int =
