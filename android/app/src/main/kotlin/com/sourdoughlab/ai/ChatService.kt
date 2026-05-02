@@ -57,10 +57,16 @@ class ChatService(
     ): List<ClaudeClient.Turn> {
         val turns = mutableListOf<ClaudeClient.Turn>()
         history.forEachIndexed { index, msg ->
+            // Photo-only turns store content="" in Room. Claude rejects empty
+            // content blocks, so substitute a placeholder when replaying
+            // history without rehydrated bytes for that message.
+            val baseContent = msg.content.ifBlank {
+                if (!msg.photoUri.isNullOrBlank()) "[photo]" else "(continued)"
+            }
             val text = if (index == 0 && msg.role == "user" && !contextSummary.isNullOrBlank()) {
-                "Context (snapshot at start of conversation):\n$contextSummary\n\n${msg.content}"
+                "Context (snapshot at start of conversation):\n$contextSummary\n\n$baseContent"
             } else {
-                msg.content
+                baseContent
             }
             val attachImage = rehydratedPriorPhoto != null && rehydratedPriorPhoto.messageId == msg.id
             turns += ClaudeClient.Turn(
