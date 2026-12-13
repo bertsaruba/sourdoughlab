@@ -20,6 +20,9 @@ interface ChatDao {
     @Query("SELECT * FROM conversations WHERE id = :id")
     suspend fun getConversation(id: Long): ConversationEntity?
 
+    @Query("SELECT * FROM conversations ORDER BY createdMs ASC")
+    suspend fun getAllConversations(): List<ConversationEntity>
+
     @Insert
     suspend fun insertConversation(conversation: ConversationEntity): Long
 

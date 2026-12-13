@@ -1,6 +1,9 @@
 package com.sourdoughlab
 
 import android.app.Application
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import com.sourdoughlab.ai.AiCoach
 import com.sourdoughlab.ai.AliquotVision
 import com.sourdoughlab.ai.ChatService
@@ -18,6 +21,11 @@ import com.sourdoughlab.data.repo.StarterRepository
 class SourdoughLabApp : Application() {
 
     val database: SourdoughDatabase by lazy { SourdoughDatabase.create(this) }
+
+    override fun onCreate() {
+        super.onCreate()
+        CoroutineScope(Dispatchers.IO).launch { chatRepository.migrateDefaultTitles() }
+    }
 
     val bakeRepository: BakeRepository by lazy { BakeRepository(database.bakeDao()) }
     val starterRepository: StarterRepository by lazy { StarterRepository(database.starterDao()) }

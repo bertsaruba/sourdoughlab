@@ -4,6 +4,10 @@ import com.sourdoughlab.data.db.dao.ChatDao
 import com.sourdoughlab.data.db.entity.ConversationEntity
 import com.sourdoughlab.data.db.entity.MessageEntity
 import kotlinx.coroutines.flow.Flow
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 class ChatRepository(private val dao: ChatDao) {
 
@@ -33,6 +37,27 @@ class ChatRepository(private val dao: ChatDao) {
                 contextSummary = contextSummary,
             )
         )
+    }
+
+    /** One-time migration: rename legacy generic titles to include a date. */
+    suspend fun migrateDefaultTitles() {
+        val fmt = DateTimeFormatter.ofPattern("d MMM", Locale("nl"))
+        dao.getAllConversations().forEach { conv ->
+            val newTitle = when (conv.title) {
+                "New chat" -> {
+                    val date = Instant.ofEpochMilli(conv.createdMs)
+                        .atZone(ZoneId.systemDefault()).toLocalDate()
+                    "Chat · ${date.format(fmt)}"
+                }
+                "Vagus starter" -> {
+                    val date = Instant.ofEpochMilli(conv.createdMs)
+                        .atZone(ZoneId.systemDefault()).toLocalDate()
+                    "Vagus · ${date.format(fmt)}"
+                }
+                else -> null
+            }
+            if (newTitle != null) dao.updateConversation(conv.copy(title = newTitle))
+        }
     }
 
     suspend fun renameConversation(id: Long, title: String) {
