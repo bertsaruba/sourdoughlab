@@ -30,7 +30,12 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlin.math.roundToInt
+
+private val DATE_FMT = DateTimeFormatter.ofPattern("d MMM", Locale("nl"))
+private fun LocalDate.toShortNl(): String = format(DATE_FMT)
 
 @Composable
 inline fun <reified VM : ViewModel> appViewModel(crossinline build: (Factory) -> VM): VM =
@@ -306,7 +311,7 @@ class BakeDetailViewModel(
         viewModelScope.launch {
             val summary = ChatService.bakeContext(current, readingsSnapshot)
             val conversationId = chats.createConversation(
-                title = "Bake #${current.bakeNumber}",
+                title = "Bake #${current.bakeNumber} · ${LocalDate.ofEpochDay(current.dateEpochDay).toShortNl()}",
                 bakeId = current.id,
                 contextSummary = summary,
             )
@@ -390,7 +395,7 @@ class ChatListViewModel(
     fun startFreeform(onCreated: (Long) -> Unit) {
         viewModelScope.launch {
             val id = chats.createConversation(
-                title = "New chat",
+                title = "Chat · ${LocalDate.now().toShortNl()}",
                 contextSummary = null,
             )
             onCreated(id)
@@ -405,7 +410,7 @@ class ChatListViewModel(
             val readings = bakes.aliquotReadings(latest.id).first()
             val summary = ChatService.bakeContext(latest, readings)
             val id = chats.createConversation(
-                title = "Bake #${latest.bakeNumber}",
+                title = "Bake #${latest.bakeNumber} · ${LocalDate.ofEpochDay(latest.dateEpochDay).toShortNl()}",
                 bakeId = latest.id,
                 contextSummary = summary,
             )
@@ -419,7 +424,7 @@ class ChatListViewModel(
             val feedings = starter.feedings().first()
             val summary = ChatService.starterContext(feedings)
             val id = chats.createConversation(
-                title = "Vagus starter",
+                title = "Vagus · ${LocalDate.now().toShortNl()}",
                 starterScope = "Vagus",
                 contextSummary = summary,
             )
