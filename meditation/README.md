@@ -13,7 +13,7 @@ the SourdoughLab app in `../android/`.
 - The Progress tab shows sessions, total time, day streak, minutes over the last 7 days, how
   often you ended relaxed, and the full history. Tap a history row to delete it.
 
-A session ended early is saved if it lasted at least a minute. The gong plays on the media volume.
+The screen stays on during the countdown and the session. A session ended early is saved if it lasted at least a minute. The gong plays on the media volume.
 
 ## Build
 

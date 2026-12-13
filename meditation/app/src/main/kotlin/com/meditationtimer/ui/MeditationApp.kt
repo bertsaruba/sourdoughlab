@@ -26,6 +26,7 @@ import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -33,6 +34,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -48,6 +50,7 @@ fun MeditationApp(viewModel: MainViewModel) {
     MeditationTheme {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             val phase by viewModel.phase.collectAsStateWithLifecycle()
+            if (phase is Phase.Countdown || phase is Phase.Running) KeepScreenOn()
             Box(Modifier.fillMaxSize().safeDrawingPadding()) {
                 when (val p = phase) {
                     Phase.Idle -> Home(viewModel)
@@ -60,6 +63,16 @@ fun MeditationApp(viewModel: MainViewModel) {
                 }
             }
         }
+    }
+}
+
+/** Stops the display from dimming and locking while this is in the composition. */
+@Composable
+private fun KeepScreenOn() {
+    val view = LocalView.current
+    DisposableEffect(view) {
+        view.keepScreenOn = true
+        onDispose { view.keepScreenOn = false }
     }
 }
 
