@@ -1,0 +1,75 @@
+package com.meditationtimer
+
+import android.app.Application
+import android.content.Context
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.meditationtimer.data.MeditationDatabase
+import com.meditationtimer.data.Mood
+import com.meditationtimer.data.SessionEntity
+import com.meditationtimer.timer.Phase
+import com.meditationtimer.timer.TimerService
+import com.meditationtimer.timer.TimerState
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+class MainViewModel(app: Application) : AndroidViewModel(app) {
+
+    private val dao = MeditationDatabase.get(app).sessions()
+    private val prefs = app.getSharedPreferences("settings", Context.MODE_PRIVATE)
+
+    val phase: StateFlow<Phase> = TimerState.phase
+
+    val sessions: StateFlow<List<SessionEntity>> =
+        dao.observeAll().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    private val _minutes = MutableStateFlow(prefs.getInt(KEY_MINUTES, 20))
+    val minutes = _minutes.asStateFlow()
+
+    private val _countdown = MutableStateFlow(prefs.getInt(KEY_COUNTDOWN, 10))
+    val countdown = _countdown.asStateFlow()
+
+    fun changeMinutes(delta: Int) {
+        _minutes.value = (_minutes.value + delta).coerceIn(MIN_MINUTES, MAX_MINUTES)
+        prefs.edit().putInt(KEY_MINUTES, _minutes.value).apply()
+    }
+
+    fun changeCountdown(delta: Int) {
+        _countdown.value = (_countdown.value + delta).coerceIn(0, MAX_COUNTDOWN)
+        prefs.edit().putInt(KEY_COUNTDOWN, _countdown.value).apply()
+    }
+
+    fun start(moodBefore: Mood) {
+        TimerService.start(getApplication(), _minutes.value, _countdown.value, moodBefore.name)
+    }
+
+    fun stop() = TimerService.stop(getApplication())
+
+    /** Stores the check-out feeling (or none, when skipped) and returns to the start screen. */
+    fun checkOut(sessionId: Long, mood: Mood?) {
+        viewModelScope.launch {
+            if (mood != null) dao.setMoodAfter(sessionId, mood.name)
+            // A new session can't have started meanwhile, but never clobber a live one.
+            val current = TimerState.phase.value
+            if (current is Phase.Finished) TimerState.phase.compareAndSet(current, Phase.Idle)
+        }
+    }
+
+    fun delete(sessionId: Long) {
+        viewModelScope.launch { dao.delete(sessionId) }
+    }
+
+    companion object {
+        const val STEP_MINUTES = 5
+        const val MIN_MINUTES = 5
+        const val MAX_MINUTES = 120
+        const val STEP_COUNTDOWN = 5
+        const val MAX_COUNTDOWN = 60
+        private const val KEY_MINUTES = "minutes"
+        private const val KEY_COUNTDOWN = "countdown"
+    }
+}
