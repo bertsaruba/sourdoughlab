@@ -1,4 +1,4 @@
-# Meditation Timer
+# Slow Down
 
 A personal, offline Android meditation timer. Standalone Gradle project: it shares nothing with
 the SourdoughLab app in `../android/`.

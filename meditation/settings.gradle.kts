@@ -20,5 +20,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "MeditationTimer"
+rootProject.name = "SlowDown"
 include(":app")

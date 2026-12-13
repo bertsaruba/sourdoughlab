@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Repository shape
 
-This repo's main project is the SourdoughLab Android app under `android/`; everything below describes it. A second, unrelated standalone Android project lives in `meditation/` (a personal meditation timer, see `meditation/README.md`). There is no desktop or backend module — all code that talks to Claude runs on-device via OkHttp. Product spec lives at `sourdoughlab-claude-code.md` (root, Dutch); module-level setup notes live at `android/README.md`.
+This repo's main project is the SourdoughLab Android app under `android/`; everything below describes it. A second, unrelated standalone Android project lives in `meditation/` ("Slow Down", a personal meditation timer, see `meditation/README.md`). There is no desktop or backend module — all code that talks to Claude runs on-device via OkHttp. Product spec lives at `sourdoughlab-claude-code.md` (root, Dutch); module-level setup notes live at `android/README.md`.
 
 ## Build & run
 
