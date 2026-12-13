@@ -101,7 +101,7 @@ class ClaudeClient(
                                 }
                             })
                         } else {
-                            put("content", turn.text)
+                            put("content", turn.text.ifBlank { "(continued)" })
                         }
                     })
                 }
