@@ -8,6 +8,8 @@ the SourdoughLab app in `../android/`.
 - Pick a duration (default 20 minutes, in 5-minute steps from 5 to 120) and a start countdown
   (default 10 seconds, in 5-second steps from 0 to 60). Both are remembered.
 - Check in with how you feel: Relaxed, Tense or Nervous overdrive.
+- Both check-in and check-out have an optional free-text note, for example for physical
+  sensations. Notes show up in the history.
 - After the countdown a gong sounds, then again every 5 minutes, and three times at the end.
 - Check out with how you feel afterwards (or skip).
 - The Progress tab shows sessions, total time, day streak, minutes over the last 7 days, how
@@ -28,7 +30,7 @@ Open the `meditation/` folder in Android Studio and run, or from this folder:
 
 - `timer/TimerService.kt` runs the session as a foreground service with a wake lock, so the
   gongs keep time with the screen off. `TimerState` is the phase the UI observes.
-- `data/` holds the Room database (`sessions` table, version 1) and `computeStats`.
+- `data/` holds the Room database (`sessions` table, version 2) and `computeStats`.
 - `ui/` holds the Compose screens.
 
 Any schema change needs an explicit Room `Migration` and a version bump so history survives.

@@ -43,16 +43,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         prefs.edit().putInt(KEY_COUNTDOWN, _countdown.value).apply()
     }
 
-    fun start(moodBefore: Mood) {
-        TimerService.start(getApplication(), _minutes.value, _countdown.value, moodBefore.name)
+    fun start(moodBefore: Mood, note: String) {
+        TimerService.start(getApplication(), _minutes.value, _countdown.value, moodBefore.name, note.cleaned())
     }
 
     fun stop() = TimerService.stop(getApplication())
 
-    /** Stores the check-out feeling (or none, when skipped) and returns to the start screen. */
-    fun checkOut(sessionId: Long, mood: Mood?) {
+    /** Stores the check-out feeling and note (either may be missing) and returns to the start screen. */
+    fun checkOut(sessionId: Long, mood: Mood?, note: String) {
         viewModelScope.launch {
-            if (mood != null) dao.setMoodAfter(sessionId, mood.name)
+            dao.checkOut(sessionId, mood?.name, note.cleaned())
             // A new session can't have started meanwhile, but never clobber a live one.
             val current = TimerState.phase.value
             if (current is Phase.Finished) TimerState.phase.compareAndSet(current, Phase.Idle)
@@ -62,6 +62,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun delete(sessionId: Long) {
         viewModelScope.launch { dao.delete(sessionId) }
     }
+
+    private fun String.cleaned(): String? = trim().ifEmpty { null }
 
     companion object {
         const val STEP_MINUTES = 5

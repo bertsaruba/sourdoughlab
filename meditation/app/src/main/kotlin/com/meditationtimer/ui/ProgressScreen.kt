@@ -190,8 +190,21 @@ private fun SessionRow(session: SessionEntity, onClick: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            session.noteBefore?.let { NoteLine("Before", it) }
+            session.noteAfter?.let { NoteLine("After", it) }
         }
     }
+}
+
+@Composable
+private fun NoteLine(label: String, note: String) {
+    Spacer(Modifier.height(6.dp))
+    Text(
+        label,
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Text(note, style = MaterialTheme.typography.bodySmall)
 }
 
 private val dateFormat = DateTimeFormatter.ofPattern("EEE d MMM yyyy, HH:mm")

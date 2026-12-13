@@ -19,7 +19,9 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
@@ -36,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -58,7 +61,7 @@ fun MeditationApp(viewModel: MainViewModel) {
                     is Phase.Running -> RunningScreen(p, onEnd = viewModel::stop)
                     is Phase.Finished -> CheckOutScreen(
                         completed = p.completed,
-                        onChoose = { viewModel.checkOut(p.sessionId, it) },
+                        onDone = { mood, note -> viewModel.checkOut(p.sessionId, mood, note) },
                     )
                 }
             }
@@ -94,6 +97,7 @@ private fun SetupScreen(viewModel: MainViewModel) {
     val countdown by viewModel.countdown.collectAsStateWithLifecycle()
     var moodName by rememberSaveable { mutableStateOf<String?>(null) }
     val mood = Mood.fromName(moodName)
+    var note by rememberSaveable { mutableStateOf("") }
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
@@ -120,9 +124,15 @@ private fun SetupScreen(viewModel: MainViewModel) {
             minusEnabled = countdown > 0,
             plusEnabled = countdown < MainViewModel.MAX_COUNTDOWN,
         )
-        MoodPicker(title = "Check in: how do you feel?", selected = mood, onSelect = { moodName = it.name })
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            MoodPicker(title = "Check in: how do you feel?", selected = mood, onSelect = { moodName = it.name })
+            NoteField(note, onChange = { note = it })
+        }
         Button(
-            onClick = { mood?.let(viewModel::start) },
+            onClick = {
+                mood?.let { viewModel.start(it, note) }
+                note = ""
+            },
             enabled = mood != null,
             modifier = Modifier.fillMaxWidth().height(56.dp),
         ) {
@@ -181,6 +191,19 @@ private fun MoodPicker(title: String, selected: Mood?, onSelect: (Mood) -> Unit)
 }
 
 @Composable
+private fun NoteField(value: String, onChange: (String) -> Unit) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onChange,
+        modifier = Modifier.fillMaxWidth(),
+        label = { Text("Physical sensations, notes (optional)") },
+        minLines = 2,
+        maxLines = 6,
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+    )
+}
+
+@Composable
 private fun CountdownScreen(secondsLeft: Int, onCancel: () -> Unit) {
     Column(
         Modifier.fillMaxSize().padding(24.dp),
@@ -225,20 +248,32 @@ private fun RunningScreen(phase: Phase.Running, onEnd: () -> Unit) {
 }
 
 @Composable
-private fun CheckOutScreen(completed: Boolean, onChoose: (Mood?) -> Unit) {
+private fun CheckOutScreen(completed: Boolean, onDone: (Mood?, String) -> Unit) {
+    var moodName by rememberSaveable { mutableStateOf<String?>(null) }
+    val mood = Mood.fromName(moodName)
+    var note by rememberSaveable { mutableStateOf("") }
+
     Column(
-        Modifier.fillMaxSize().padding(24.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
+        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
     ) {
         Text(
             if (completed) "Session complete" else "Session ended early",
             style = MaterialTheme.typography.headlineSmall,
         )
-        Spacer(Modifier.height(32.dp))
-        MoodPicker(title = "Check out: how do you feel now?", selected = null, onSelect = onChoose)
-        Spacer(Modifier.height(16.dp))
-        TextButton(onClick = { onChoose(null) }) { Text("Skip") }
+        Spacer(Modifier.height(8.dp))
+        MoodPicker(title = "Check out: how do you feel now?", selected = mood, onSelect = { moodName = it.name })
+        NoteField(note, onChange = { note = it })
+        Button(
+            onClick = { onDone(mood, note) },
+            enabled = mood != null,
+            modifier = Modifier.fillMaxWidth().height(56.dp),
+        ) {
+            Text("Save", fontSize = 18.sp)
+        }
+        // Skipping leaves the feeling empty but still keeps anything typed in the note.
+        TextButton(onClick = { onDone(null, note) }) { Text("Skip") }
     }
 }
 

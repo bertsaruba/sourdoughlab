@@ -44,6 +44,7 @@ class TimerService : Service() {
     private var startedAtElapsed = 0L
     private var plannedMinutes = 0
     private var moodBefore = ""
+    private var noteBefore: String? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -53,6 +54,7 @@ class TimerService : Service() {
                 minutes = intent.getIntExtra(EXTRA_MINUTES, 20),
                 countdownSeconds = intent.getIntExtra(EXTRA_COUNTDOWN, 10),
                 mood = intent.getStringExtra(EXTRA_MOOD).orEmpty(),
+                note = intent.getStringExtra(EXTRA_NOTE),
             )
             ACTION_STOP -> stopEarly()
             // Restarted by the system without an intent: nothing to resume.
@@ -61,12 +63,13 @@ class TimerService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun start(minutes: Int, countdownSeconds: Int, mood: String) {
+    private fun start(minutes: Int, countdownSeconds: Int, mood: String, note: String?) {
         // A previous session may still be ringing out its closing gongs; it is already saved.
         sessionJob?.cancel()
         wakeLock?.takeIf { it.isHeld }?.release()
         plannedMinutes = minutes
         moodBefore = mood
+        noteBefore = note
         startedAtElapsed = 0L
 
         ServiceCompat.startForeground(
@@ -144,6 +147,7 @@ class TimerService : Service() {
                 meditatedSeconds = (meditatedMs / 1000).toInt(),
                 completed = completed,
                 moodBefore = moodBefore,
+                noteBefore = noteBefore,
             )
         )
 
@@ -199,12 +203,13 @@ class TimerService : Service() {
         private const val EXTRA_MINUTES = "minutes"
         private const val EXTRA_COUNTDOWN = "countdown"
         private const val EXTRA_MOOD = "mood"
+        private const val EXTRA_NOTE = "note"
         private const val CHANNEL_ID = "session"
         private const val NOTIFICATION_ID = 1
         private const val END_GONG_SPACING_MS = 3_000L
         private const val GONG_TAIL_MS = 5_000L
 
-        fun start(context: Context, minutes: Int, countdownSeconds: Int, moodBefore: String) {
+        fun start(context: Context, minutes: Int, countdownSeconds: Int, moodBefore: String, noteBefore: String?) {
             // Show the countdown immediately rather than waiting for the service to spin up.
             TimerState.phase.value =
                 if (countdownSeconds > 0) Phase.Countdown(countdownSeconds) else Phase.Running(0, minutes * 60_000L)
@@ -214,6 +219,7 @@ class TimerService : Service() {
                     .putExtra(EXTRA_MINUTES, minutes)
                     .putExtra(EXTRA_COUNTDOWN, countdownSeconds)
                     .putExtra(EXTRA_MOOD, moodBefore)
+                    .putExtra(EXTRA_NOTE, noteBefore)
             )
         }
 

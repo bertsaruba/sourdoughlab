@@ -9,6 +9,8 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 @Entity(tableName = "sessions")
@@ -22,6 +24,9 @@ data class SessionEntity(
     val completed: Boolean,
     val moodBefore: String,
     val moodAfter: String? = null,
+    /** Free text, e.g. physical sensations, written at check-in and check-out. */
+    val noteBefore: String? = null,
+    val noteAfter: String? = null,
 )
 
 @Dao
@@ -29,8 +34,8 @@ interface SessionDao {
     @Insert
     suspend fun insert(session: SessionEntity): Long
 
-    @Query("UPDATE sessions SET moodAfter = :mood WHERE id = :id")
-    suspend fun setMoodAfter(id: Long, mood: String)
+    @Query("UPDATE sessions SET moodAfter = :mood, noteAfter = :note WHERE id = :id")
+    suspend fun checkOut(id: Long, mood: String?, note: String?)
 
     @Query("DELETE FROM sessions WHERE id = :id")
     suspend fun delete(id: Long)
@@ -40,11 +45,18 @@ interface SessionDao {
 }
 
 // Any schema change needs an explicit Migration and a version bump: the history must survive upgrades.
-@Database(entities = [SessionEntity::class], version = 1, exportSchema = true)
+@Database(entities = [SessionEntity::class], version = 2, exportSchema = true)
 abstract class MeditationDatabase : RoomDatabase() {
     abstract fun sessions(): SessionDao
 
     companion object {
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE sessions ADD COLUMN noteBefore TEXT")
+                db.execSQL("ALTER TABLE sessions ADD COLUMN noteAfter TEXT")
+            }
+        }
+
         @Volatile
         private var instance: MeditationDatabase? = null
 
@@ -53,7 +65,7 @@ abstract class MeditationDatabase : RoomDatabase() {
                 context.applicationContext,
                 MeditationDatabase::class.java,
                 "meditation.db",
-            ).build().also { instance = it }
+            ).addMigrations(MIGRATION_1_2).build().also { instance = it }
         }
     }
 }
