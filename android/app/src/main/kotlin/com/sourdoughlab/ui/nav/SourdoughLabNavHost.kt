@@ -105,6 +105,7 @@ fun SourdoughLabNavHost() {
                 ChatScreen(
                     conversationId = id,
                     onBack = { navController.popBackStack() },
+                    onNewBake = { navController.navigate(Destination.NewBake.route) },
                 )
             }
         }

@@ -62,6 +62,7 @@ import com.sourdoughlab.data.photo.persistReadAccess
 import com.sourdoughlab.data.photo.readImageForUpload
 import com.sourdoughlab.ui.viewmodel.ChatSendState
 import com.sourdoughlab.ui.viewmodel.ChatViewModel
+import com.sourdoughlab.ui.viewmodel.ExtractState
 import com.sourdoughlab.ui.viewmodel.appViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -72,11 +73,12 @@ import java.time.format.DateTimeFormatter
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ChatScreen(conversationId: Long, onBack: () -> Unit) {
+fun ChatScreen(conversationId: Long, onBack: () -> Unit, onNewBake: () -> Unit = {}) {
     val vm: ChatViewModel = appViewModel { it.chat(conversationId) }
     val conversation by vm.conversation.collectAsStateWithLifecycle()
     val messages by vm.messages.collectAsStateWithLifecycle()
     val sendState by vm.sendState.collectAsStateWithLifecycle()
+    val extractState by vm.extractState.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
     val screenScope = rememberCoroutineScope()
 
@@ -112,6 +114,26 @@ fun ChatScreen(conversationId: Long, onBack: () -> Unit) {
                                 onClick = { menuOpen = false; showContext = true },
                             )
                         }
+                        DropdownMenuItem(
+                            text = {
+                                if (extractState is ExtractState.Extracting) {
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                                        Text("Extracting...")
+                                    }
+                                } else {
+                                    Text("→ Maak bake")
+                                }
+                            },
+                            enabled = extractState !is ExtractState.Extracting && messages.isNotEmpty(),
+                            onClick = {
+                                menuOpen = false
+                                vm.extractToBake { onNewBake() }
+                            },
+                        )
                         DropdownMenuItem(
                             text = { Text("Rename") },
                             onClick = { menuOpen = false; showRename = true },

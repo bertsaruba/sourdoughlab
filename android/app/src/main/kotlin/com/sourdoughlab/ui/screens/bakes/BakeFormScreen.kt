@@ -37,6 +37,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sourdoughlab.data.db.entity.BakeEntity
+import com.sourdoughlab.data.db.entity.BakePrefill
 import com.sourdoughlab.data.db.entity.FlourEntry
 import com.sourdoughlab.data.db.entity.StarterType
 import com.sourdoughlab.ui.screens.bakes.components.FlourMixEditor
@@ -72,6 +73,7 @@ fun BakeFormScreen(bakeId: Long?, onDone: () -> Unit) {
 
     BakeForm(
         existing = initial,
+        prefill = if (isEditing) null else vm.prefill,
         title = if (isEditing) "Edit bake" else "New bake",
         onBack = onDone,
         onSave = { breakdown, hyd, salt, st, sh, inoc, alq, amb, ferm, bulk, shape, proof, ovenT, bakeMin, dutch, notes ->
@@ -96,6 +98,7 @@ fun BakeFormScreen(bakeId: Long?, onDone: () -> Unit) {
 @Composable
 private fun BakeForm(
     existing: BakeEntity?,
+    prefill: BakePrefill? = null,
     title: String,
     onBack: () -> Unit,
     onSave: (
@@ -107,34 +110,34 @@ private fun BakeForm(
     ) -> Unit,
 ) {
     var flourEntries by remember(existing?.id) {
-        mutableStateOf(existing?.flourBreakdown ?: emptyList())
+        mutableStateOf(existing?.flourBreakdown ?: prefill?.flourBreakdown ?: emptyList())
     }
     var hydration by remember(existing?.id) {
-        mutableStateOf(existing?.hydrationPct?.toCleanString() ?: "70")
+        mutableStateOf(existing?.hydrationPct?.toCleanString() ?: prefill?.hydrationPct?.toCleanString() ?: "70")
     }
     var saltPct by remember(existing?.id) {
-        mutableStateOf(existing?.let { (it.saltG * 100.0 / it.flourTotalG.coerceAtLeast(1)).toCleanString() } ?: "2")
+        mutableStateOf(existing?.let { (it.saltG * 100.0 / it.flourTotalG.coerceAtLeast(1)).toCleanString() } ?: prefill?.saltPct?.toCleanString() ?: "2")
     }
-    var starterType by remember(existing?.id) { mutableStateOf(existing?.starterType ?: StarterType.STIFF) }
-    var starterHydration by remember(existing?.id) { mutableStateOf((existing?.starterHydrationPct ?: 50).toString()) }
-    var inoculation by remember(existing?.id) { mutableStateOf(existing?.inoculationPct?.toCleanString() ?: "5") }
+    var starterType by remember(existing?.id) { mutableStateOf(existing?.starterType ?: prefill?.starterType ?: StarterType.STIFF) }
+    var starterHydration by remember(existing?.id) { mutableStateOf((existing?.starterHydrationPct ?: prefill?.starterHydrationPct ?: 50).toString()) }
+    var inoculation by remember(existing?.id) { mutableStateOf(existing?.inoculationPct?.toCleanString() ?: prefill?.inoculationPct?.toCleanString() ?: "5") }
 
     var fermentolyseHours by remember(existing?.id) {
-        mutableStateOf(existing?.autolyseMinutes?.let { (it / 60.0).toCleanString() } ?: "")
+        mutableStateOf(existing?.autolyseMinutes?.let { (it / 60.0).toCleanString() } ?: prefill?.fermentolyseMinutes?.let { (it / 60.0).toCleanString() } ?: "")
     }
     var bulkHours by remember(existing?.id) {
-        mutableStateOf(existing?.bulkMinutes?.let { (it / 60.0).toCleanString() } ?: "")
+        mutableStateOf(existing?.bulkMinutes?.let { (it / 60.0).toCleanString() } ?: prefill?.bulkMinutes?.let { (it / 60.0).toCleanString() } ?: "")
     }
-    var shapeMethod by remember(existing?.id) { mutableStateOf(existing?.shapeMethod.orEmpty()) }
-    var finalProofMinutes by remember(existing?.id) { mutableStateOf(existing?.finalProofMinutes?.toString() ?: "") }
+    var shapeMethod by remember(existing?.id) { mutableStateOf(existing?.shapeMethod ?: prefill?.shapeMethod ?: "") }
+    var finalProofMinutes by remember(existing?.id) { mutableStateOf(existing?.finalProofMinutes?.toString() ?: prefill?.finalProofMinutes?.toString() ?: "") }
 
-    var ovenTempC by remember(existing?.id) { mutableStateOf(existing?.ovenTempC?.toString() ?: "") }
-    var bakeMinutes by remember(existing?.id) { mutableStateOf(existing?.bakeMinutes?.toString() ?: "") }
-    var dutchOven by remember(existing?.id) { mutableStateOf(existing?.dutchOven == true) }
+    var ovenTempC by remember(existing?.id) { mutableStateOf(existing?.ovenTempC?.toString() ?: prefill?.ovenTempC?.toString() ?: "") }
+    var bakeMinutes by remember(existing?.id) { mutableStateOf(existing?.bakeMinutes?.toString() ?: prefill?.bakeMinutes?.toString() ?: "") }
+    var dutchOven by remember(existing?.id) { mutableStateOf(existing?.dutchOven == true || prefill?.dutchOven == true) }
 
-    var ambientTemp by remember(existing?.id) { mutableStateOf(existing?.ambientTempC?.toCleanString() ?: "28") }
-    var aliquotTarget by remember(existing?.id) { mutableStateOf(existing?.aliquotTargetPct?.toString() ?: "50") }
-    var notes by remember(existing?.id) { mutableStateOf(existing?.notes.orEmpty()) }
+    var ambientTemp by remember(existing?.id) { mutableStateOf(existing?.ambientTempC?.toCleanString() ?: prefill?.ambientTempC?.toCleanString() ?: "28") }
+    var aliquotTarget by remember(existing?.id) { mutableStateOf(existing?.aliquotTargetPct?.toString() ?: prefill?.aliquotTargetPct?.toString() ?: "50") }
+    var notes by remember(existing?.id) { mutableStateOf(existing?.notes ?: prefill?.notes ?: "") }
 
     Scaffold(
         topBar = {

@@ -10,10 +10,12 @@ import androidx.compose.runtime.Composable
 import com.sourdoughlab.SourdoughLabApp
 import com.sourdoughlab.ai.AiCoach
 import com.sourdoughlab.ai.AliquotVision
+import com.sourdoughlab.ai.BakeExtractor
 import com.sourdoughlab.ai.ChatService
 import com.sourdoughlab.ai.IgPostGenerator
 import com.sourdoughlab.data.db.entity.AliquotReadingEntity
 import com.sourdoughlab.data.db.entity.BakeEntity
+import com.sourdoughlab.data.db.entity.BakePrefill
 import com.sourdoughlab.data.db.entity.ConversationEntity
 import com.sourdoughlab.data.db.entity.FlourEntry
 import com.sourdoughlab.data.db.entity.MessageEntity
@@ -45,6 +47,7 @@ inline fun <reified VM : ViewModel> appViewModel(crossinline build: (Factory) ->
             build(Factory(
                 app.bakeRepository, app.starterRepository, app.chatRepository,
                 app.igPostGenerator, app.aiCoach, app.aliquotVision, app.chatService,
+                app.bakeExtractor, app,
             ))
         }
     })
@@ -57,13 +60,15 @@ class Factory(
     private val coach: AiCoach,
     private val vision: AliquotVision,
     private val chatService: ChatService,
+    private val bakeExtractor: BakeExtractor,
+    private val app: SourdoughLabApp,
 ) {
     fun bakeList() = BakeListViewModel(bakes)
-    fun bakeForm(bakeId: Long?) = BakeFormViewModel(bakes, bakeId)
+    fun bakeForm(bakeId: Long?) = BakeFormViewModel(bakes, bakeId, app.pendingBakePrefill.also { app.pendingBakePrefill = null })
     fun bakeDetail(id: Long) = BakeDetailViewModel(bakes, chats, ig, coach, vision, id)
     fun vagus() = VagusViewModel(starter)
     fun chatList() = ChatListViewModel(chats, bakes, starter)
-    fun chat(conversationId: Long) = ChatViewModel(chats, chatService, conversationId)
+    fun chat(conversationId: Long) = ChatViewModel(chats, chatService, bakeExtractor, app, conversationId)
 }
 
 class BakeListViewModel(repo: BakeRepository) : ViewModel() {
@@ -74,6 +79,7 @@ class BakeListViewModel(repo: BakeRepository) : ViewModel() {
 class BakeFormViewModel(
     private val repo: BakeRepository,
     private val bakeId: Long?,
+    val prefill: BakePrefill? = null,
 ) : ViewModel() {
 
     /** Null for new bake; loaded from DB once for edit. */
@@ -441,9 +447,18 @@ class ChatListViewModel(
     }
 }
 
+sealed interface ExtractState {
+    data object Idle : ExtractState
+    data object Extracting : ExtractState
+    data object Done : ExtractState
+    data class Error(val message: String) : ExtractState
+}
+
 class ChatViewModel(
     private val chats: ChatRepository,
     private val service: ChatService,
+    private val bakeExtractor: BakeExtractor,
+    private val app: SourdoughLabApp,
     val conversationId: Long,
 ) : ViewModel() {
 
@@ -507,6 +522,22 @@ class ChatViewModel(
     }
 
     fun clearError() { _sendState.value = ChatSendState.Idle }
+
+    private val _extractState = MutableStateFlow<ExtractState>(ExtractState.Idle)
+    val extractState: StateFlow<ExtractState> = _extractState.asStateFlow()
+
+    fun extractToBake(onReady: () -> Unit) {
+        _extractState.value = ExtractState.Extracting
+        viewModelScope.launch {
+            val msgs = chats.snapshotMessages(conversationId)
+            val prefill = bakeExtractor.extract(msgs)
+            app.pendingBakePrefill = prefill
+            _extractState.value = ExtractState.Done
+            onReady()
+        }
+    }
+
+    fun clearExtractState() { _extractState.value = ExtractState.Idle }
 
     fun rename(title: String) {
         viewModelScope.launch { chats.renameConversation(conversationId, title.trim().ifBlank { "Chat" }) }
