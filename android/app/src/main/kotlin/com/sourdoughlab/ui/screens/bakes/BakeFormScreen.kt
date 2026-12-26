@@ -12,9 +12,12 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -24,7 +27,9 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,6 +49,11 @@ import com.sourdoughlab.ui.screens.bakes.components.FlourMixEditor
 import com.sourdoughlab.ui.viewmodel.BakeFormViewModel
 import com.sourdoughlab.ui.viewmodel.appViewModel
 import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /**
  * Form for creating or editing a bake.
@@ -76,9 +86,10 @@ fun BakeFormScreen(bakeId: Long?, onDone: () -> Unit) {
         prefill = if (isEditing) null else vm.prefill,
         title = if (isEditing) "Edit bake" else "New bake",
         onBack = onDone,
-        onSave = { breakdown, hyd, salt, st, sh, inoc, alq, amb, ferm, bulk, shape, proof, ovenT, bakeMin, dutch, notes ->
+        onSave = { dateEpochDay, breakdown, hyd, salt, st, sh, inoc, alq, amb, ferm, bulk, shape, proof, ovenT, bakeMin, dutch, notes ->
             scope.launch {
                 vm.upsert(
+                    dateEpochDay = dateEpochDay,
                     flourBreakdown = breakdown,
                     hydrationPct = hyd, saltPct = salt,
                     starterType = st, starterHydrationPct = sh, inoculationPct = inoc,
@@ -94,6 +105,8 @@ fun BakeFormScreen(bakeId: Long?, onDone: () -> Unit) {
     )
 }
 
+private val BAKE_DATE_FMT = DateTimeFormatter.ofPattern("d MMM yyyy", Locale("nl"))
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun BakeForm(
@@ -102,6 +115,7 @@ private fun BakeForm(
     title: String,
     onBack: () -> Unit,
     onSave: (
+        dateEpochDay: Long,
         breakdown: List<FlourEntry>, hyd: Double, salt: Double,
         starterType: StarterType, starterHyd: Int, inoc: Double,
         aliquotTarget: Int?, ambient: Double?,
@@ -109,6 +123,11 @@ private fun BakeForm(
         ovenTempC: Int?, bakeMin: Int?, dutchOven: Boolean?, notes: String?,
     ) -> Unit,
 ) {
+    var dateEpochDay by remember(existing?.id) {
+        mutableStateOf(existing?.dateEpochDay ?: LocalDate.now().toEpochDay())
+    }
+    var showDatePicker by remember { mutableStateOf(false) }
+
     var flourEntries by remember(existing?.id) {
         mutableStateOf(existing?.flourBreakdown ?: prefill?.flourBreakdown ?: emptyList())
     }
@@ -159,6 +178,20 @@ private fun BakeForm(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            SectionHeader("Date")
+            OutlinedTextField(
+                value = LocalDate.ofEpochDay(dateEpochDay).format(BAKE_DATE_FMT),
+                onValueChange = {},
+                readOnly = true,
+                label = { Text("Bake date") },
+                trailingIcon = {
+                    IconButton(onClick = { showDatePicker = true }) {
+                        Icon(Icons.Default.CalendarMonth, "Pick date")
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+
             SectionHeader("Flour mix")
             FlourMixEditor(entries = flourEntries, onChange = { flourEntries = it })
 
@@ -229,6 +262,7 @@ private fun BakeForm(
                 enabled = totalFlour > 0,
                 onClick = {
                     onSave(
+                        dateEpochDay,
                         flourEntries.filter { it.grams > 0 },
                         hydration.toDoubleOrNull() ?: 0.0,
                         saltPct.toDoubleOrNull() ?: 2.0,
@@ -255,6 +289,29 @@ private fun BakeForm(
                     else "Update bake"
                 )
             }
+        }
+    }
+
+    if (showDatePicker) {
+        val pickerState = rememberDatePickerState(
+            initialSelectedDateMillis = LocalDate.ofEpochDay(dateEpochDay)
+                .atStartOfDay(ZoneId.of("UTC")).toInstant().toEpochMilli()
+        )
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    pickerState.selectedDateMillis?.let { ms ->
+                        dateEpochDay = Instant.ofEpochMilli(ms).atZone(ZoneId.of("UTC")).toLocalDate().toEpochDay()
+                    }
+                    showDatePicker = false
+                }) { Text("OK") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) { Text("Cancel") }
+            },
+        ) {
+            DatePicker(state = pickerState)
         }
     }
 }

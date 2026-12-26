@@ -88,6 +88,7 @@ class BakeFormViewModel(
         else repo.bake(bakeId).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     suspend fun upsert(
+        dateEpochDay: Long = LocalDate.now().toEpochDay(),
         flourBreakdown: List<FlourEntry>,
         hydrationPct: Double,
         saltPct: Double,
@@ -117,7 +118,7 @@ class BakeFormViewModel(
             repo.insert(
                 BakeEntity(
                     bakeNumber = number,
-                    dateEpochDay = LocalDate.now().toEpochDay(),
+                    dateEpochDay = dateEpochDay,
                     ambientTempC = ambientTempC,
                     notes = notes,
                     flourMix = flourMix,
@@ -144,6 +145,7 @@ class BakeFormViewModel(
             // Preserve scoring fields, photo URI, timestamps — only update what the form owns.
             repo.update(
                 existing.copy(
+                    dateEpochDay = dateEpochDay,
                     ambientTempC = ambientTempC,
                     notes = notes,
                     flourMix = flourMix,
