@@ -43,20 +43,26 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.meditationtimer.BreathViewModel
 import com.meditationtimer.MainViewModel
+import com.meditationtimer.breath.BreathState
 import com.meditationtimer.data.Mood
 import com.meditationtimer.timer.GONG_INTERVAL_MS
 import com.meditationtimer.timer.Phase
 
 @Composable
-fun MeditationApp(viewModel: MainViewModel) {
+fun MeditationApp(viewModel: MainViewModel, breathViewModel: BreathViewModel) {
     MeditationTheme {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             val phase by viewModel.phase.collectAsStateWithLifecycle()
-            if (phase is Phase.Countdown || phase is Phase.Running) KeepScreenOn()
+            val breath by breathViewModel.state.collectAsStateWithLifecycle()
+            val breathing = breath is BreathState.Preparing || breath is BreathState.Active
+            if (phase is Phase.Countdown || phase is Phase.Running || breathing) KeepScreenOn()
             Box(Modifier.fillMaxSize().safeDrawingPadding()) {
-                when (val p = phase) {
-                    Phase.Idle -> Home(viewModel)
+                if (breath != BreathState.Idle) {
+                    BreathSessionScreen(breath, breathViewModel)
+                } else when (val p = phase) {
+                    Phase.Idle -> Home(viewModel, breathViewModel)
                     is Phase.Countdown -> CountdownScreen(p.secondsLeft, onCancel = viewModel::stop)
                     is Phase.Running -> RunningScreen(p, onEnd = viewModel::stop)
                     is Phase.Finished -> CheckOutScreen(
@@ -80,14 +86,19 @@ private fun KeepScreenOn() {
 }
 
 @Composable
-private fun Home(viewModel: MainViewModel) {
+private fun Home(viewModel: MainViewModel, breathViewModel: BreathViewModel) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     Column(Modifier.fillMaxSize()) {
         TabRow(selectedTabIndex = tab) {
             Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Timer") })
-            Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Progress") })
+            Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Vagus Res(e)t") })
+            Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text("Progress") })
         }
-        if (tab == 0) SetupScreen(viewModel) else ProgressScreen(viewModel)
+        when (tab) {
+            0 -> SetupScreen(viewModel)
+            1 -> BreathSetupScreen(breathViewModel)
+            else -> ProgressScreen(viewModel)
+        }
     }
 }
 
@@ -278,7 +289,7 @@ private fun CheckOutScreen(completed: Boolean, onDone: (Mood?, String) -> Unit) 
 }
 
 /** Rounds up, so the display reaches 0:00 exactly when the gong sounds. */
-private fun clock(ms: Long): String {
+internal fun clock(ms: Long): String {
     val totalSeconds = (ms + 999) / 1000
     return "%d:%02d".format(totalSeconds / 60, totalSeconds % 60)
 }

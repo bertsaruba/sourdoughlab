@@ -27,6 +27,8 @@ data class SessionEntity(
     /** Free text, e.g. physical sensations, written at check-in and check-out. */
     val noteBefore: String? = null,
     val noteAfter: String? = null,
+    /** Breathing pattern such as `4-4-6-4` for a Vagus Res(e)t session; null for a gong meditation. */
+    val pattern: String? = null,
 )
 
 @Dao
@@ -45,7 +47,7 @@ interface SessionDao {
 }
 
 // Any schema change needs an explicit Migration and a version bump: the history must survive upgrades.
-@Database(entities = [SessionEntity::class], version = 2, exportSchema = true)
+@Database(entities = [SessionEntity::class], version = 3, exportSchema = true)
 abstract class MeditationDatabase : RoomDatabase() {
     abstract fun sessions(): SessionDao
 
@@ -57,6 +59,12 @@ abstract class MeditationDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE sessions ADD COLUMN pattern TEXT")
+            }
+        }
+
         @Volatile
         private var instance: MeditationDatabase? = null
 
@@ -65,7 +73,7 @@ abstract class MeditationDatabase : RoomDatabase() {
                 context.applicationContext,
                 MeditationDatabase::class.java,
                 "meditation.db",
-            ).addMigrations(MIGRATION_1_2).build().also { instance = it }
+            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { instance = it }
         }
     }
 }

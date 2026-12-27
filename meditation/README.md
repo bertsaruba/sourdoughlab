@@ -17,6 +17,28 @@ the SourdoughLab app in `../android/`.
 
 The screen stays on during the countdown and the session. A session ended early is saved if it lasted at least a minute. The gong plays on the media volume.
 
+## Vagus Res(e)t (paced breathing)
+
+The middle tab is a guided breathing mode: In, Hold, Out, Hold, with a spoken cue, a generated
+breath sound and counted holds, and a circle that grows and shrinks with the breath.
+
+- The pattern is four editable lengths (in 2 to 8 s, holds 0 to 8 s, out 2 to 12 s). A hold set
+  to 0 is skipped. Presets: Reset 4-4-6-4 and Gentle 4-0-6-0; anything else shows as Custom.
+- Session length is 1, 3, 5, 10 or 15 minutes, rounded to whole cycles (5 min of 4-4-6-4 is
+  17 cycles, 5:06). The session ends with "Rest".
+- Spoken cues, spoken counts, both volumes and vibration are settings, all remembered.
+- Pause silences everything; Resume starts again at the beginning of an In. A phone call pauses
+  the session and it only resumes on a tap.
+- Sessions are saved in the same history, with their pattern. A session stopped inside its
+  first cycle is not saved.
+
+How it works (`breath/`): `BreathPattern.kt` is pure logic. Phase, second, circle size and the
+cue schedule are all computed from elapsed time on one monotonic clock (`BreathRun`), by both the
+service and the screen, so they cannot drift apart. `BreathSounds.kt` generates the breath noise
+at exactly the phase length. `BreathAudio.kt` renders the words with the phone's text-to-speech
+into clips before the session starts and plays them with `SoundPool`; without text-to-speech a
+soft tone marks each phase change instead. `BreathService.kt` runs the session in the foreground.
+
 ## Build
 
 Open the `meditation/` folder in Android Studio and run, or from this folder:
@@ -28,9 +50,9 @@ Open the `meditation/` folder in Android Studio and run, or from this folder:
 
 ## Layout (`app/src/main/kotlin/com/meditationtimer/`)
 
-- `timer/TimerService.kt` runs the session as a foreground service with a wake lock, so the
+- `timer/TimerService.kt` runs the gong session as a foreground service with a wake lock, so the
   gongs keep time with the screen off. `TimerState` is the phase the UI observes.
-- `data/` holds the Room database (`sessions` table, version 2) and `computeStats`.
+- `data/` holds the Room database (`sessions` table, version 3) and `computeStats`.
 - `ui/` holds the Compose screens.
 
 Any schema change needs an explicit Room `Migration` and a version bump so history survives.

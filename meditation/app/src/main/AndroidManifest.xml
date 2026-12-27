@@ -5,6 +5,14 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+
+    <!-- Lets the app see the phone's text-to-speech engine for the spoken breathing cues. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
 
     <application
         android:allowBackup="true"
@@ -29,6 +37,12 @@
         <!-- Runs the session so gongs keep sounding with the screen off. -->
         <service
             android:name=".timer.TimerService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+
+        <!-- Runs a Vagus Res(e)t breathing session, also with the screen off. -->
+        <service
+            android:name=".breath.BreathService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
     </application>

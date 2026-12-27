@@ -176,8 +176,11 @@ private fun SessionRow(session: SessionEntity, onClick: () -> Unit) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(formatDate(session.startedAt), style = MaterialTheme.typography.bodyMedium)
                 Text(
-                    formatDuration(session.meditatedSeconds) +
-                        if (session.completed) "" else " of ${session.plannedMinutes} min",
+                    formatDuration(session.meditatedSeconds) + when {
+                        session.completed -> ""
+                        session.pattern != null -> ", stopped"
+                        else -> " of ${session.plannedMinutes} min"
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.primary,
                 )
@@ -186,7 +189,7 @@ private fun SessionRow(session: SessionEntity, onClick: () -> Unit) {
             val before = Mood.fromName(session.moodBefore)?.label ?: "–"
             val after = Mood.fromName(session.moodAfter)?.label ?: "no check-out"
             Text(
-                "$before → $after",
+                if (session.pattern != null) "Vagus Res(e)t · ${session.pattern}" else "$before → $after",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

@@ -15,6 +15,7 @@ import com.meditationtimer.ui.MeditationApp
 class MainActivity : ComponentActivity() {
 
     private val viewModel: MainViewModel by viewModels()
+    private val breathViewModel: BreathViewModel by viewModels()
 
     // The session works without it; the permission only makes the "in progress" notification visible.
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
@@ -27,6 +28,6 @@ class MainActivity : ComponentActivity() {
         ) {
             askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
-        setContent { MeditationApp(viewModel) }
+        setContent { MeditationApp(viewModel, breathViewModel) }
     }
 }
