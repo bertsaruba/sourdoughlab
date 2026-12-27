@@ -137,6 +137,7 @@ class BreathTest {
         val changed = BreathSettings(
             inS = 5, holdInS = 0, outS = 9, holdOutS = 2, minutes = 10,
             spokenCues = false, spokenCounts = false, breathVolume = 35, voiceVolume = 100, vibrate = true,
+            toneHz = 528, toneVolume = 45,
         )
         BreathSettingsStore(disk).apply {
             save(changed)
@@ -154,7 +155,7 @@ class BreathTest {
         assertEquals(BreathSettings(4, 4, 6, 4, 5, true, true, 60, 80, false), defaults)
         assertEquals(BreathPattern.RESET, defaults.pattern)
 
-        val clamped = BreathSettings(inS = 1, holdInS = 9, outS = 13, holdOutS = -1, minutes = 7, breathVolume = 140).clamped()
+        val clamped = BreathSettings(inS = 1, holdInS = 9, outS = 13, holdOutS = -1, minutes = 7, breathVolume = 140, toneHz = 400).clamped()
         assertEquals(BreathSettings(inS = 2, holdInS = 8, outS = 12, holdOutS = 0, minutes = 5, breathVolume = 100), clamped)
     }
 }

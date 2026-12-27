@@ -54,6 +54,7 @@ import com.meditationtimer.breath.BreathSettings
 import com.meditationtimer.breath.BreathState
 import com.meditationtimer.breath.circleFraction
 import com.meditationtimer.breath.cyclesFor
+import com.meditationtimer.timer.TONE_FREQUENCIES
 
 private const val SAFETY_TEXT =
     "Breathe softly and never strain. Set a hold to 0 to skip it. If you feel dizzy, short of breath, " +
@@ -127,6 +128,21 @@ fun BreathSetupScreen(viewModel: BreathViewModel) {
             VolumeRow("Breath sound volume", settings.breathVolume) { v -> viewModel.update { it.copy(breathVolume = v) } }
             VolumeRow("Voice volume", settings.voiceVolume) { v -> viewModel.update { it.copy(voiceVolume = v) } }
             SwitchRow("Vibrate on phase change", settings.vibrate) { v -> viewModel.update { it.copy(vibrate = v) } }
+        }
+
+        Section("Background tone") {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                (listOf(0) + TONE_FREQUENCIES).forEach { hz ->
+                    FilterChip(
+                        selected = settings.toneHz == hz,
+                        onClick = { viewModel.update { it.copy(toneHz = hz) } },
+                        label = { Text(if (hz == 0) "Off" else "$hz Hz") },
+                    )
+                }
+            }
+            if (settings.toneHz != 0) {
+                VolumeRow("Tone volume", settings.toneVolume) { v -> viewModel.update { it.copy(toneVolume = v) } }
+            }
         }
 
         Button(

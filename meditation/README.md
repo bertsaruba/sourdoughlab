@@ -28,7 +28,8 @@ breath sound and counted holds, and a circle that grows and shrinks with the bre
   to 0 is skipped. Presets: Reset 4-4-6-4 and Gentle 4-0-6-0; anything else shows as Custom.
 - Session length is 1, 3, 5, 10 or 15 minutes, rounded to whole cycles (5 min of 4-4-6-4 is
   17 cycles, 5:06). The session ends with "Rest".
-- Spoken cues, spoken counts, both volumes and vibration are settings, all remembered.
+- Spoken cues, spoken counts, both volumes, vibration and an optional background tone (the
+  same 396 to 639 Hz drone as the gong timer) are settings, all remembered.
 - Pause silences everything; Resume starts again at the beginning of an In. A phone call pauses
   the session and it only resumes on a tap.
 - Sessions are saved in the same history, with their pattern. A session stopped inside its

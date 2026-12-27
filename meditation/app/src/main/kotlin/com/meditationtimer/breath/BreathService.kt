@@ -23,6 +23,7 @@ import com.meditationtimer.MainActivity
 import com.meditationtimer.R
 import com.meditationtimer.data.MeditationDatabase
 import com.meditationtimer.data.SessionEntity
+import com.meditationtimer.timer.BackgroundTone
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -56,6 +57,7 @@ class BreathService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var job: Job? = null
     private var audio: BreathAudio? = null
+    private val tone = BackgroundTone(scope)
     private var wakeLock: PowerManager.WakeLock? = null
     private var focusRequest: AudioFocusRequest? = null
 
@@ -109,6 +111,7 @@ class BreathService : Service() {
             startedAtWall = System.currentTimeMillis()
             nextCue = 0
             publish(BreathRun.start(pattern, totalCycles, SystemClock.elapsedRealtime()))
+            startTone()
 
             while (true) {
                 val current = run ?: break
@@ -128,6 +131,7 @@ class BreathService : Service() {
                 delay(TICK_MS)
             }
 
+            tone.fadeOut()
             if (settings.spokenCues) {
                 if (player.voiceReady) player.say("Rest") else player.playTone()
             }
@@ -153,6 +157,7 @@ class BreathService : Service() {
         val current = run ?: return
         if (current.paused) return
         audio?.stopAll()
+        tone.stopNow()
         publish(current.paused(SystemClock.elapsedRealtime()))
     }
 
@@ -163,12 +168,14 @@ class BreathService : Service() {
         requestFocus()
         nextCue = current.baseCycles * cues.size
         publish(current.resumed(SystemClock.elapsedRealtime()))
+        startTone()
     }
 
     private fun stop() {
         val current = run
         job?.cancel()
         audio?.stopAll()
+        if (BreathSession.state.value !is BreathState.Finished) tone.stopNow()
         if (BreathSession.state.value is BreathState.Finished) return // already saved, just ringing out
         val elapsed = current?.elapsedMs(SystemClock.elapsedRealtime()) ?: 0L
         scope.launch {
@@ -219,7 +226,12 @@ class BreathService : Service() {
         vibrator.vibrate(VibrationEffect.createOneShot(40, VibrationEffect.DEFAULT_AMPLITUDE))
     }
 
+    private fun startTone() {
+        if (settings.toneHz > 0) tone.start(settings.toneHz, settings.toneVolume)
+    }
+
     private fun releaseAll() {
+        tone.stopNow()
         audio?.release()
         audio = null
         focusRequest?.let { getSystemService(AudioManager::class.java).abandonAudioFocusRequest(it) }
