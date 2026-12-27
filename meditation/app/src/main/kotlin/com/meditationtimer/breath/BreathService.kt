@@ -23,7 +23,11 @@ import com.meditationtimer.MainActivity
 import com.meditationtimer.R
 import com.meditationtimer.data.MeditationDatabase
 import com.meditationtimer.data.SessionEntity
-import com.meditationtimer.timer.BackgroundTone
+import com.meditationtimer.timer.AMBIENT_SAMPLE_RATE
+import com.meditationtimer.timer.LoopingSound
+import com.meditationtimer.timer.TONE_SAMPLE_RATE
+import com.meditationtimer.timer.ambientLoop
+import com.meditationtimer.timer.toneLoop
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -57,7 +61,8 @@ class BreathService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var job: Job? = null
     private var audio: BreathAudio? = null
-    private val tone = BackgroundTone(scope)
+    private val tone = LoopingSound(scope)
+    private val ambient = LoopingSound(scope)
     private var wakeLock: PowerManager.WakeLock? = null
     private var focusRequest: AudioFocusRequest? = null
 
@@ -111,7 +116,7 @@ class BreathService : Service() {
             startedAtWall = System.currentTimeMillis()
             nextCue = 0
             publish(BreathRun.start(pattern, totalCycles, SystemClock.elapsedRealtime()))
-            startTone()
+            startBackground()
 
             while (true) {
                 val current = run ?: break
@@ -132,6 +137,7 @@ class BreathService : Service() {
             }
 
             tone.fadeOut()
+            ambient.fadeOut()
             if (settings.spokenCues) {
                 if (player.voiceReady) player.say("Rest") else player.playTone()
             }
@@ -157,7 +163,7 @@ class BreathService : Service() {
         val current = run ?: return
         if (current.paused) return
         audio?.stopAll()
-        tone.stopNow()
+        stopBackground()
         publish(current.paused(SystemClock.elapsedRealtime()))
     }
 
@@ -168,14 +174,14 @@ class BreathService : Service() {
         requestFocus()
         nextCue = current.baseCycles * cues.size
         publish(current.resumed(SystemClock.elapsedRealtime()))
-        startTone()
+        startBackground()
     }
 
     private fun stop() {
         val current = run
         job?.cancel()
         audio?.stopAll()
-        if (BreathSession.state.value !is BreathState.Finished) tone.stopNow()
+        if (BreathSession.state.value !is BreathState.Finished) stopBackground()
         if (BreathSession.state.value is BreathState.Finished) return // already saved, just ringing out
         val elapsed = current?.elapsedMs(SystemClock.elapsedRealtime()) ?: 0L
         scope.launch {
@@ -226,12 +232,20 @@ class BreathService : Service() {
         vibrator.vibrate(VibrationEffect.createOneShot(40, VibrationEffect.DEFAULT_AMPLITUDE))
     }
 
-    private fun startTone() {
-        if (settings.toneHz > 0) tone.start(settings.toneHz, settings.toneVolume)
+    /** The optional tone and ambient sounds that play under the breathing. */
+    private fun startBackground() {
+        val s = settings
+        if (s.toneHz > 0) tone.start(TONE_SAMPLE_RATE, s.toneVolume) { toneLoop(s.toneHz) }
+        if (s.ambient.isNotEmpty()) ambient.start(AMBIENT_SAMPLE_RATE, s.ambientVolume) { ambientLoop(s.ambient) }
+    }
+
+    private fun stopBackground() {
+        tone.stopNow()
+        ambient.stopNow()
     }
 
     private fun releaseAll() {
-        tone.stopNow()
+        stopBackground()
         audio?.release()
         audio = null
         focusRequest?.let { getSystemService(AudioManager::class.java).abandonAudioFocusRequest(it) }

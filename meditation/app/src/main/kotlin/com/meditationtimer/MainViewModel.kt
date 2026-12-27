@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.meditationtimer.data.MeditationDatabase
 import com.meditationtimer.data.Mood
 import com.meditationtimer.data.SessionEntity
+import com.meditationtimer.timer.Ambient
 import com.meditationtimer.timer.Phase
 import com.meditationtimer.timer.TimerService
 import com.meditationtimer.timer.TimerState
@@ -40,6 +41,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _toneVolume = MutableStateFlow(prefs.getInt(KEY_TONE_VOLUME, 30))
     val toneVolume = _toneVolume.asStateFlow()
 
+    private val _ambient = MutableStateFlow(Ambient.parse(prefs.getString(KEY_AMBIENT, "")))
+    val ambient = _ambient.asStateFlow()
+
+    private val _ambientVolume = MutableStateFlow(prefs.getInt(KEY_AMBIENT_VOLUME, 40))
+    val ambientVolume = _ambientVolume.asStateFlow()
+
+    fun toggleAmbient(sound: Ambient) {
+        _ambient.value = if (sound in _ambient.value) _ambient.value - sound else _ambient.value + sound
+        prefs.edit().putString(KEY_AMBIENT, Ambient.format(_ambient.value)).apply()
+    }
+
+    fun setAmbientVolume(percent: Int) {
+        _ambientVolume.value = percent.coerceIn(0, 100)
+        prefs.edit().putInt(KEY_AMBIENT_VOLUME, _ambientVolume.value).apply()
+    }
+
     fun setToneHz(hz: Int) {
         _toneHz.value = hz
         prefs.edit().putInt(KEY_TONE_HZ, hz).apply()
@@ -64,6 +81,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         TimerService.start(
             getApplication(), _minutes.value, _countdown.value, moodBefore.name, note.cleaned(),
             toneHz = _toneHz.value, toneVolume = _toneVolume.value,
+            ambient = _ambient.value, ambientVolume = _ambientVolume.value,
         )
     }
 
@@ -95,5 +113,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private const val KEY_COUNTDOWN = "countdown"
         private const val KEY_TONE_HZ = "toneHz"
         private const val KEY_TONE_VOLUME = "toneVolume"
+        private const val KEY_AMBIENT = "ambient"
+        private const val KEY_AMBIENT_VOLUME = "ambientVolume"
     }
 }

@@ -1,6 +1,7 @@
 package com.meditationtimer.breath
 
 import android.content.SharedPreferences
+import com.meditationtimer.timer.Ambient
 import com.meditationtimer.timer.TONE_FREQUENCIES
 
 data class BreathSettings(
@@ -17,6 +18,8 @@ data class BreathSettings(
     /** Background tone in Hz; 0 is off. */
     val toneHz: Int = 0,
     val toneVolume: Int = 30,
+    val ambient: Set<Ambient> = emptySet(),
+    val ambientVolume: Int = 40,
 ) {
     val pattern: BreathPattern get() = BreathPattern(inS, holdInS, outS, holdOutS)
 
@@ -33,6 +36,7 @@ data class BreathSettings(
         voiceVolume = voiceVolume.coerceIn(0, 100),
         toneHz = if (toneHz in TONE_FREQUENCIES) toneHz else 0,
         toneVolume = toneVolume.coerceIn(0, 100),
+        ambientVolume = ambientVolume.coerceIn(0, 100),
     )
 
     companion object {
@@ -60,6 +64,8 @@ class BreathSettingsStore(private val prefs: SharedPreferences) {
             vibrate = prefs.getBoolean("vibrate", d.vibrate),
             toneHz = prefs.getInt("toneHz", d.toneHz),
             toneVolume = prefs.getInt("toneVolume", d.toneVolume),
+            ambient = Ambient.parse(prefs.getString("ambient", "")),
+            ambientVolume = prefs.getInt("ambientVolume", d.ambientVolume),
         ).clamped()
     }
 
@@ -78,6 +84,8 @@ class BreathSettingsStore(private val prefs: SharedPreferences) {
             .putBoolean("vibrate", s.vibrate)
             .putInt("toneHz", s.toneHz)
             .putInt("toneVolume", s.toneVolume)
+            .putString("ambient", Ambient.format(s.ambient))
+            .putInt("ambientVolume", s.ambientVolume)
             .apply()
     }
 

@@ -54,6 +54,7 @@ import com.meditationtimer.breath.BreathSettings
 import com.meditationtimer.breath.BreathState
 import com.meditationtimer.breath.circleFraction
 import com.meditationtimer.breath.cyclesFor
+import com.meditationtimer.timer.Ambient
 import com.meditationtimer.timer.TONE_FREQUENCIES
 
 private const val SAFETY_TEXT =
@@ -130,6 +131,17 @@ fun BreathSetupScreen(viewModel: BreathViewModel) {
             SwitchRow("Vibrate on phase change", settings.vibrate) { v -> viewModel.update { it.copy(vibrate = v) } }
         }
 
+        Section("Ambient sounds") {
+            AmbientPicker(
+                selected = settings.ambient,
+                volume = settings.ambientVolume,
+                onToggle = { sound ->
+                    viewModel.update { it.copy(ambient = if (sound in it.ambient) it.ambient - sound else it.ambient + sound) }
+                },
+                onVolume = { v -> viewModel.update { it.copy(ambientVolume = v) } },
+            )
+        }
+
         Section("Background tone") {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 (listOf(0) + TONE_FREQUENCIES).forEach { hz ->
@@ -171,6 +183,26 @@ fun BreathSetupScreen(viewModel: BreathViewModel) {
             } else null,
         )
     }
+}
+
+/** Chips to mix any of the ambient sounds, with one volume for the mix. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun AmbientPicker(
+    selected: Set<Ambient>,
+    volume: Int,
+    onToggle: (Ambient) -> Unit,
+    onVolume: (Int) -> Unit,
+    centered: Boolean = false,
+) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp, if (centered) Alignment.CenterHorizontally else Alignment.Start),
+    ) {
+        Ambient.entries.forEach { sound ->
+            FilterChip(selected = sound in selected, onClick = { onToggle(sound) }, label = { Text(sound.label) })
+        }
+    }
+    if (selected.isNotEmpty()) VolumeRow("Ambient volume", volume, onVolume)
 }
 
 @Composable

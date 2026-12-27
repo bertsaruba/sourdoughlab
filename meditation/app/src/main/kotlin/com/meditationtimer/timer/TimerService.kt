@@ -38,7 +38,8 @@ class TimerService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var sessionJob: Job? = null
     private var wakeLock: PowerManager.WakeLock? = null
-    private val tone = BackgroundTone(scope)
+    private val tone = LoopingSound(scope)
+    private val ambient = LoopingSound(scope)
 
     // Set once the opening gong has sounded; used to save a session that is ended early.
     private var startedAtWall = 0L
@@ -58,6 +59,8 @@ class TimerService : Service() {
                 note = intent.getStringExtra(EXTRA_NOTE),
                 toneHz = intent.getIntExtra(EXTRA_TONE_HZ, 0),
                 toneVolume = intent.getIntExtra(EXTRA_TONE_VOLUME, 0),
+                ambientSounds = Ambient.parse(intent.getStringExtra(EXTRA_AMBIENT)),
+                ambientVolume = intent.getIntExtra(EXTRA_AMBIENT_VOLUME, 0),
             )
             ACTION_STOP -> stopEarly()
             // Restarted by the system without an intent: nothing to resume.
@@ -66,10 +69,20 @@ class TimerService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun start(minutes: Int, countdownSeconds: Int, mood: String, note: String?, toneHz: Int, toneVolume: Int) {
+    private fun start(
+        minutes: Int,
+        countdownSeconds: Int,
+        mood: String,
+        note: String?,
+        toneHz: Int,
+        toneVolume: Int,
+        ambientSounds: Set<Ambient>,
+        ambientVolume: Int,
+    ) {
         // A previous session may still be ringing out its closing gongs; it is already saved.
         sessionJob?.cancel()
         tone.stopNow()
+        ambient.stopNow()
         wakeLock?.takeIf { it.isHeld }?.release()
         plannedMinutes = minutes
         moodBefore = mood
@@ -97,7 +110,10 @@ class TimerService : Service() {
             }
 
             gong()
-            if (toneHz > 0) tone.start(toneHz, toneVolume)
+            if (toneHz > 0) tone.start(TONE_SAMPLE_RATE, toneVolume) { toneLoop(toneHz) }
+            if (ambientSounds.isNotEmpty()) {
+                ambient.start(AMBIENT_SAMPLE_RATE, ambientVolume) { ambientLoop(ambientSounds) }
+            }
             startedAtWall = System.currentTimeMillis()
             startedAtElapsed = SystemClock.elapsedRealtime()
             val pendingGongs = ArrayDeque(intervalGongTimes(totalMs))
@@ -113,6 +129,7 @@ class TimerService : Service() {
             }
 
             tone.fadeOut()
+            ambient.fadeOut()
             val id = save(meditatedMs = totalMs, completed = true)
             TimerState.phase.value = Phase.Finished(id, completed = true)
             repeat(3) {
@@ -135,6 +152,7 @@ class TimerService : Service() {
         if (TimerState.phase.value is Phase.Finished) return
         job.cancel()
         tone.stopNow()
+        ambient.stopNow()
         val meditatedMs = if (startedAtElapsed == 0L) 0L else SystemClock.elapsedRealtime() - startedAtElapsed
         scope.launch {
             TimerState.phase.value = if (meditatedMs >= MIN_SAVED_MS) {
@@ -180,6 +198,7 @@ class TimerService : Service() {
 
     override fun onDestroy() {
         tone.stopNow()
+        ambient.stopNow()
         scope.cancel()
         wakeLock?.takeIf { it.isHeld }?.release()
         // Killed mid-session (not after a normal finish): don't leave the UI on a frozen timer.
@@ -214,6 +233,8 @@ class TimerService : Service() {
         private const val EXTRA_NOTE = "note"
         private const val EXTRA_TONE_HZ = "toneHz"
         private const val EXTRA_TONE_VOLUME = "toneVolume"
+        private const val EXTRA_AMBIENT = "ambient"
+        private const val EXTRA_AMBIENT_VOLUME = "ambientVolume"
         private const val CHANNEL_ID = "session"
         private const val NOTIFICATION_ID = 1
         private const val END_GONG_SPACING_MS = 3_000L
@@ -227,6 +248,8 @@ class TimerService : Service() {
             noteBefore: String?,
             toneHz: Int,
             toneVolume: Int,
+            ambient: Set<Ambient>,
+            ambientVolume: Int,
         ) {
             // Show the countdown immediately rather than waiting for the service to spin up.
             TimerState.phase.value =
@@ -240,6 +263,8 @@ class TimerService : Service() {
                     .putExtra(EXTRA_NOTE, noteBefore)
                     .putExtra(EXTRA_TONE_HZ, toneHz)
                     .putExtra(EXTRA_TONE_VOLUME, toneVolume)
+                    .putExtra(EXTRA_AMBIENT, Ambient.format(ambient))
+                    .putExtra(EXTRA_AMBIENT_VOLUME, ambientVolume)
             )
         }
 

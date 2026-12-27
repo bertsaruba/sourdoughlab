@@ -37,17 +37,18 @@ fun toneLoop(hz: Int): ShortArray {
     return ShortArray(n) { (wave[it] / peak * 0.5 * Short.MAX_VALUE).toInt().toShort() }
 }
 
-/** Plays [toneLoop] continuously, fading in and out so it never starts or stops abruptly. */
-class BackgroundTone(private val scope: CoroutineScope) {
+/** Plays a generated loop continuously, fading in and out so it never starts or stops abruptly. */
+class LoopingSound(private val scope: CoroutineScope) {
 
     private var track: AudioTrack? = null
     private var fade: Job? = null
 
-    fun start(hz: Int, volumePercent: Int) {
+    /** [generate] makes the loop; it runs off the main thread. */
+    fun start(sampleRate: Int, volumePercent: Int, generate: () -> ShortArray) {
         stopNow()
         val target = volumePercent / 100f
         fade = scope.launch {
-            val samples = withContext(Dispatchers.Default) { toneLoop(hz) }
+            val samples = withContext(Dispatchers.Default) { generate() }
             val player = AudioTrack.Builder()
                 .setAudioAttributes(
                     AudioAttributes.Builder()
@@ -58,7 +59,7 @@ class BackgroundTone(private val scope: CoroutineScope) {
                 .setAudioFormat(
                     AudioFormat.Builder()
                         .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                        .setSampleRate(TONE_SAMPLE_RATE)
+                        .setSampleRate(sampleRate)
                         .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
                         .build()
                 )

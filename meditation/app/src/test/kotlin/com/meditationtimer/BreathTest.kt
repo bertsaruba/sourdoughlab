@@ -165,6 +165,7 @@ class BreathTest {
             inS = 5, holdInS = 0, outS = 9, holdOutS = 2, minutes = 10,
             spokenCues = false, spokenCounts = false, breathVolume = 35, voiceVolume = 100, vibrate = true,
             toneHz = 528, toneVolume = 45,
+            ambient = setOf(com.meditationtimer.timer.Ambient.WAVES, com.meditationtimer.timer.Ambient.FOREST), ambientVolume = 65,
         )
         BreathSettingsStore(disk).apply {
             save(changed)

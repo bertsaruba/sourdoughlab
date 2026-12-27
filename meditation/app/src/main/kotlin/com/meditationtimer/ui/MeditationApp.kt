@@ -113,6 +113,8 @@ private fun SetupScreen(viewModel: MainViewModel) {
     val countdown by viewModel.countdown.collectAsStateWithLifecycle()
     val toneHz by viewModel.toneHz.collectAsStateWithLifecycle()
     val toneVolume by viewModel.toneVolume.collectAsStateWithLifecycle()
+    val ambient by viewModel.ambient.collectAsStateWithLifecycle()
+    val ambientVolume by viewModel.ambientVolume.collectAsStateWithLifecycle()
     var moodName by rememberSaveable { mutableStateOf<String?>(null) }
     val mood = Mood.fromName(moodName)
     var note by rememberSaveable { mutableStateOf("") }
@@ -142,6 +144,20 @@ private fun SetupScreen(viewModel: MainViewModel) {
             minusEnabled = countdown > 0,
             plusEnabled = countdown < MainViewModel.MAX_COUNTDOWN,
         )
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                "Ambient sounds",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            AmbientPicker(
+                selected = ambient,
+                volume = ambientVolume,
+                onToggle = viewModel::toggleAmbient,
+                onVolume = viewModel::setAmbientVolume,
+                centered = true,
+            )
+        }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 "Background tone",
