@@ -3,7 +3,12 @@ package com.meditationtimer
 import com.meditationtimer.data.Mood
 import com.meditationtimer.data.SessionEntity
 import com.meditationtimer.data.computeStats
+import com.meditationtimer.timer.TONE_FREQUENCIES
+import com.meditationtimer.timer.TONE_SAMPLE_RATE
 import com.meditationtimer.timer.intervalGongTimes
+import com.meditationtimer.timer.toneLoop
+import kotlin.math.abs
+import org.junit.Assert.assertTrue
 import java.time.LocalDate
 import java.time.ZoneOffset
 import org.junit.Assert.assertEquals
@@ -60,5 +65,16 @@ class LogicTest {
         assertEquals(0, s.currentStreak)
         assertEquals(0, s.longestStreak)
         assertEquals(7, s.lastSevenDays.size)
+    }
+
+    @Test
+    fun `background tone loops without a seam`() {
+        for (hz in TONE_FREQUENCIES) {
+            val loop = toneLoop(hz)
+            assertEquals(4 * TONE_SAMPLE_RATE, loop.size)
+            // The jump from the last sample back to the first is no bigger than any other step.
+            val largestStep = (1 until loop.size).maxOf { abs(loop[it] - loop[it - 1]) }
+            assertTrue(abs(loop[0] - loop[loop.size - 1]) <= largestStep)
+        }
     }
 }

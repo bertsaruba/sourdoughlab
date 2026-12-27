@@ -3,6 +3,8 @@ package com.meditationtimer.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,6 +24,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
@@ -49,6 +52,7 @@ import com.meditationtimer.breath.BreathState
 import com.meditationtimer.data.Mood
 import com.meditationtimer.timer.GONG_INTERVAL_MS
 import com.meditationtimer.timer.Phase
+import com.meditationtimer.timer.TONE_FREQUENCIES
 
 @Composable
 fun MeditationApp(viewModel: MainViewModel, breathViewModel: BreathViewModel) {
@@ -102,10 +106,13 @@ private fun Home(viewModel: MainViewModel, breathViewModel: BreathViewModel) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SetupScreen(viewModel: MainViewModel) {
     val minutes by viewModel.minutes.collectAsStateWithLifecycle()
     val countdown by viewModel.countdown.collectAsStateWithLifecycle()
+    val toneHz by viewModel.toneHz.collectAsStateWithLifecycle()
+    val toneVolume by viewModel.toneVolume.collectAsStateWithLifecycle()
     var moodName by rememberSaveable { mutableStateOf<String?>(null) }
     val mood = Mood.fromName(moodName)
     var note by rememberSaveable { mutableStateOf("") }
@@ -135,6 +142,35 @@ private fun SetupScreen(viewModel: MainViewModel) {
             minusEnabled = countdown > 0,
             plusEnabled = countdown < MainViewModel.MAX_COUNTDOWN,
         )
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                "Background tone",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+                (listOf(0) + TONE_FREQUENCIES).forEach { hz ->
+                    FilterChip(
+                        selected = toneHz == hz,
+                        onClick = { viewModel.setToneHz(hz) },
+                        label = { Text(if (hz == 0) "Off" else "$hz Hz") },
+                    )
+                }
+            }
+            if (toneHz != 0) {
+                Text(
+                    "Volume $toneVolume%",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Slider(
+                    value = toneVolume.toFloat(),
+                    onValueChange = { viewModel.setToneVolume((it / 5).toInt() * 5) },
+                    valueRange = 0f..100f,
+                    steps = 19,
+                )
+            }
+        }
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             MoodPicker(title = "Check in: how do you feel?", selected = mood, onSelect = { moodName = it.name })
             NoteField(note, onChange = { note = it })

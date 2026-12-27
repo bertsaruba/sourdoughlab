@@ -33,6 +33,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _countdown = MutableStateFlow(prefs.getInt(KEY_COUNTDOWN, 10))
     val countdown = _countdown.asStateFlow()
 
+    /** Background tone during the meditation, in Hz; 0 is off. */
+    private val _toneHz = MutableStateFlow(prefs.getInt(KEY_TONE_HZ, 0))
+    val toneHz = _toneHz.asStateFlow()
+
+    private val _toneVolume = MutableStateFlow(prefs.getInt(KEY_TONE_VOLUME, 30))
+    val toneVolume = _toneVolume.asStateFlow()
+
+    fun setToneHz(hz: Int) {
+        _toneHz.value = hz
+        prefs.edit().putInt(KEY_TONE_HZ, hz).apply()
+    }
+
+    fun setToneVolume(percent: Int) {
+        _toneVolume.value = percent.coerceIn(0, 100)
+        prefs.edit().putInt(KEY_TONE_VOLUME, _toneVolume.value).apply()
+    }
+
     fun changeMinutes(delta: Int) {
         _minutes.value = (_minutes.value + delta).coerceIn(MIN_MINUTES, MAX_MINUTES)
         prefs.edit().putInt(KEY_MINUTES, _minutes.value).apply()
@@ -44,7 +61,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun start(moodBefore: Mood, note: String) {
-        TimerService.start(getApplication(), _minutes.value, _countdown.value, moodBefore.name, note.cleaned())
+        TimerService.start(
+            getApplication(), _minutes.value, _countdown.value, moodBefore.name, note.cleaned(),
+            toneHz = _toneHz.value, toneVolume = _toneVolume.value,
+        )
     }
 
     fun stop() = TimerService.stop(getApplication())
@@ -73,5 +93,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         const val MAX_COUNTDOWN = 60
         private const val KEY_MINUTES = "minutes"
         private const val KEY_COUNTDOWN = "countdown"
+        private const val KEY_TONE_HZ = "toneHz"
+        private const val KEY_TONE_VOLUME = "toneVolume"
     }
 }

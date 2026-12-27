@@ -38,6 +38,7 @@ class TimerService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var sessionJob: Job? = null
     private var wakeLock: PowerManager.WakeLock? = null
+    private val tone = BackgroundTone(scope)
 
     // Set once the opening gong has sounded; used to save a session that is ended early.
     private var startedAtWall = 0L
@@ -55,6 +56,8 @@ class TimerService : Service() {
                 countdownSeconds = intent.getIntExtra(EXTRA_COUNTDOWN, 10),
                 mood = intent.getStringExtra(EXTRA_MOOD).orEmpty(),
                 note = intent.getStringExtra(EXTRA_NOTE),
+                toneHz = intent.getIntExtra(EXTRA_TONE_HZ, 0),
+                toneVolume = intent.getIntExtra(EXTRA_TONE_VOLUME, 0),
             )
             ACTION_STOP -> stopEarly()
             // Restarted by the system without an intent: nothing to resume.
@@ -63,9 +66,10 @@ class TimerService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun start(minutes: Int, countdownSeconds: Int, mood: String, note: String?) {
+    private fun start(minutes: Int, countdownSeconds: Int, mood: String, note: String?, toneHz: Int, toneVolume: Int) {
         // A previous session may still be ringing out its closing gongs; it is already saved.
         sessionJob?.cancel()
+        tone.stopNow()
         wakeLock?.takeIf { it.isHeld }?.release()
         plannedMinutes = minutes
         moodBefore = mood
@@ -93,6 +97,7 @@ class TimerService : Service() {
             }
 
             gong()
+            if (toneHz > 0) tone.start(toneHz, toneVolume)
             startedAtWall = System.currentTimeMillis()
             startedAtElapsed = SystemClock.elapsedRealtime()
             val pendingGongs = ArrayDeque(intervalGongTimes(totalMs))
@@ -107,6 +112,7 @@ class TimerService : Service() {
                 delay(200)
             }
 
+            tone.fadeOut()
             val id = save(meditatedMs = totalMs, completed = true)
             TimerState.phase.value = Phase.Finished(id, completed = true)
             repeat(3) {
@@ -128,6 +134,7 @@ class TimerService : Service() {
         // Already finished and ringing out: let the closing gongs play.
         if (TimerState.phase.value is Phase.Finished) return
         job.cancel()
+        tone.stopNow()
         val meditatedMs = if (startedAtElapsed == 0L) 0L else SystemClock.elapsedRealtime() - startedAtElapsed
         scope.launch {
             TimerState.phase.value = if (meditatedMs >= MIN_SAVED_MS) {
@@ -172,6 +179,7 @@ class TimerService : Service() {
     }
 
     override fun onDestroy() {
+        tone.stopNow()
         scope.cancel()
         wakeLock?.takeIf { it.isHeld }?.release()
         // Killed mid-session (not after a normal finish): don't leave the UI on a frozen timer.
@@ -204,12 +212,22 @@ class TimerService : Service() {
         private const val EXTRA_COUNTDOWN = "countdown"
         private const val EXTRA_MOOD = "mood"
         private const val EXTRA_NOTE = "note"
+        private const val EXTRA_TONE_HZ = "toneHz"
+        private const val EXTRA_TONE_VOLUME = "toneVolume"
         private const val CHANNEL_ID = "session"
         private const val NOTIFICATION_ID = 1
         private const val END_GONG_SPACING_MS = 3_000L
         private const val GONG_TAIL_MS = 5_000L
 
-        fun start(context: Context, minutes: Int, countdownSeconds: Int, moodBefore: String, noteBefore: String?) {
+        fun start(
+            context: Context,
+            minutes: Int,
+            countdownSeconds: Int,
+            moodBefore: String,
+            noteBefore: String?,
+            toneHz: Int,
+            toneVolume: Int,
+        ) {
             // Show the countdown immediately rather than waiting for the service to spin up.
             TimerState.phase.value =
                 if (countdownSeconds > 0) Phase.Countdown(countdownSeconds) else Phase.Running(0, minutes * 60_000L)
@@ -220,6 +238,8 @@ class TimerService : Service() {
                     .putExtra(EXTRA_COUNTDOWN, countdownSeconds)
                     .putExtra(EXTRA_MOOD, moodBefore)
                     .putExtra(EXTRA_NOTE, noteBefore)
+                    .putExtra(EXTRA_TONE_HZ, toneHz)
+                    .putExtra(EXTRA_TONE_VOLUME, toneVolume)
             )
         }
 

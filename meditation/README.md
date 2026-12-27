@@ -11,6 +11,8 @@ the SourdoughLab app in `../android/`.
 - Both check-in and check-out have an optional free-text note, for example for physical
   sensations. Notes show up in the history.
 - After the countdown a gong sounds, then again every 5 minutes, and three times at the end.
+- Optional background tone during the meditation: a soft generated drone at 396, 432, 528 or
+  639 Hz with its own volume. It fades in after the opening gong and out before the closing ones.
 - Check out with how you feel afterwards (or skip).
 - The Progress tab shows sessions, total time, day streak, minutes over the last 7 days, how
   often you ended relaxed, and the full history. Tap a history row to delete it.
