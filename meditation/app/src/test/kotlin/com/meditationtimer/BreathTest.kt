@@ -12,6 +12,9 @@ import com.meditationtimer.breath.breathNoise
 import com.meditationtimer.breath.circleFraction
 import com.meditationtimer.breath.cueSchedule
 import com.meditationtimer.breath.cyclesFor
+import com.meditationtimer.breath.warmVoice
+import kotlin.math.PI
+import kotlin.math.sin
 import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -129,6 +132,30 @@ class BreathTest {
                 assertTrue(samples.maxOf { abs(it.toInt()) } > 10_000)
             }
         }
+    }
+
+    @Test
+    fun `warm voice keeps length and loudness and tames the top end`() {
+        val rate = 22_050
+        val mixed = ShortArray(rate) {
+            (10_000 * sin(2 * PI * 200 * it / rate) + 10_000 * sin(2 * PI * 6_000 * it / rate)).toInt().toShort()
+        }
+        // How strongly one frequency is present in a signal.
+        fun strength(samples: ShortArray, hz: Int): Double {
+            var re = 0.0
+            var im = 0.0
+            for (i in samples.indices) {
+                re += samples[i] * sin(2 * PI * hz * i / rate)
+                im += samples[i] * kotlin.math.cos(2 * PI * hz * i / rate)
+            }
+            return kotlin.math.hypot(re, im)
+        }
+
+        val warmed = warmVoice(mixed, rate)
+        assertEquals(mixed.size, warmed.size)
+        assertEquals(mixed.maxOf { abs(it.toInt()) }.toDouble(), warmed.maxOf { abs(it.toInt()) }.toDouble(), 600.0)
+        assertEquals(1.0, strength(mixed, 6_000) / strength(mixed, 200), 0.01)
+        assertTrue(strength(warmed, 6_000) / strength(warmed, 200) < 0.3)
     }
 
     @Test

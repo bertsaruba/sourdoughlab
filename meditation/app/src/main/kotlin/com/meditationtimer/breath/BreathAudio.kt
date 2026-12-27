@@ -8,6 +8,8 @@ import android.media.SoundPool
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CompletableDeferred
@@ -101,7 +103,7 @@ class BreathAudio(private val context: Context, breathVolume: Int, voiceVolume: 
     }
 
     private suspend fun prepareVoice(words: List<String>): Boolean {
-        val dir = File(context.cacheDir, "voice-v1").apply { mkdirs() }
+        val dir = File(context.cacheDir, "voice-v2").apply { mkdirs() }
         val files = words.associateWith { File(dir, "${it.lowercase()}.wav") }
         val missing = files.filterValues { !it.exists() }
         if (missing.isNotEmpty() && !synthesize(missing)) return false
@@ -133,7 +135,9 @@ class BreathAudio(private val context: Context, breathVolume: Int, voiceVolume: 
         try {
             if (ready.await() != TextToSpeech.SUCCESS) return false
             if (tts.setLanguage(Locale.US) < TextToSpeech.LANG_AVAILABLE) return false
-            tts.setSpeechRate(0.9f)
+            // Lower and slower than the engine's default, which sounds thin and hurried.
+            tts.setPitch(0.82f)
+            tts.setSpeechRate(0.85f)
 
             val done = CompletableDeferred<Boolean>()
             val remaining = ConcurrentHashMap.newKeySet<String>().apply { addAll(targets.keys) }
@@ -143,7 +147,9 @@ class BreathAudio(private val context: Context, breathVolume: Int, voiceVolume: 
                 override fun onDone(utteranceId: String) {
                     // Written under a temporary name so a half-finished file is never reused.
                     val target = targets[utteranceId] ?: return
-                    File(target.path + ".tmp").renameTo(target)
+                    val rendered = File(target.path + ".tmp")
+                    runCatching { warmWavFile(rendered) } // on any surprise, keep the clip as it is
+                    rendered.renameTo(target)
                     remaining.remove(utteranceId)
                     if (remaining.isEmpty()) done.complete(true)
                 }
@@ -160,6 +166,37 @@ class BreathAudio(private val context: Context, breathVolume: Int, voiceVolume: 
             return done.await()
         } finally {
             tts.shutdown()
+        }
+    }
+
+    /** Applies [warmVoice] to a 16-bit PCM wav file in place; other formats are left alone. */
+    private fun warmWavFile(file: File) {
+        val bytes = file.readBytes()
+        val buffer = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+        if (bytes.size < 44 || String(bytes, 0, 4) != "RIFF" || String(bytes, 8, 4) != "WAVE") return
+        var offset = 12
+        var sampleRate = 0
+        var mono16 = false
+        while (offset + 8 <= bytes.size) {
+            val id = String(bytes, offset, 4)
+            val size = buffer.getInt(offset + 4)
+            val body = offset + 8
+            if (id == "fmt ") {
+                sampleRate = buffer.getInt(body + 4)
+                mono16 = buffer.getShort(body).toInt() == 1 &&
+                    buffer.getShort(body + 2).toInt() == 1 &&
+                    buffer.getShort(body + 14).toInt() == 16
+            } else if (id == "data") {
+                if (!mono16 || sampleRate <= 0) return
+                // Some engines leave the size field unset; trust the file length instead.
+                val count = (if (size <= 0 || body + size > bytes.size) bytes.size - body else size) / 2
+                val samples = ShortArray(count) { buffer.getShort(body + it * 2) }
+                warmVoice(samples, sampleRate).forEachIndexed { i, s -> buffer.putShort(body + i * 2, s) }
+                file.writeBytes(bytes)
+                return
+            }
+            if (size < 0) return
+            offset = body + size + (size and 1)
         }
     }
 

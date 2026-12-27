@@ -38,8 +38,9 @@ breath sound and counted holds, and a circle that grows and shrinks with the bre
 How it works (`breath/`): `BreathPattern.kt` is pure logic. Phase, second, circle size and the
 cue schedule are all computed from elapsed time on one monotonic clock (`BreathRun`), by both the
 service and the screen, so they cannot drift apart. `BreathSounds.kt` generates the breath noise
-at exactly the phase length. `BreathAudio.kt` renders the words with the phone's text-to-speech
-into clips before the session starts and plays them with `SoundPool`; without text-to-speech a
+at exactly the phase length (kept low and low-passed so it is soft, not hissy). `BreathAudio.kt` renders the words with the phone's text-to-speech
+into clips before the session starts, at a lower pitch and with the top end rolled off for a
+warmer voice, and plays them with `SoundPool`; without text-to-speech a
 soft tone marks each phase change instead. `BreathService.kt` runs the session in the foreground.
 
 ## Build
